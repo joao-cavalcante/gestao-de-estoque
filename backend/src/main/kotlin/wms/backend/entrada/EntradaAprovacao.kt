@@ -45,8 +45,12 @@ object EntradaAprovacao {
             throw AprovacaoException(e.message ?: "Usuário ou senha inválidos no Sankhya.")
         }
         // Não repete sozinho: aprovar confirma nota. Se a resposta se perder, nova aprovação devolve JAEXISTIA.
-        val resposta = SankhyaSpClient.chamarRaw(tenantSlug, "RecebimentoSP.aprovar", MODULO_ADDON,
-            corpo(nunota, nuconf, codusu, runCatching { wms.backend.separacao.LoteCompra.datasParaAprovar(tenantId, nunota) }.getOrNull()), retentar = false)
+        // D3 (29/11/2026): validade/fabricação dos lotes pelo serviço nativo (CACSP.salvarInformacoesLote) ANTES de
+        // confirmar — a confirmação recusa lote sem as datas (LOTEDTVAL/LOTEDTFAB). Falha = não aprova.
+        wms.backend.separacao.LoteCompra.gravarValidades(tenantSlug, tenantId, nunota)?.let {
+            throw AprovacaoException("Validade/fabricação dos lotes não gravada no Sankhya: $it")
+        }
+        val resposta = SankhyaSpClient.chamarRaw(tenantSlug, "RecebimentoSP.aprovar", MODULO_ADDON, corpo(nunota, nuconf, codusu), retentar = false)
         val r = lerResposta(resposta)
         EntradaSituacao.atualizarUma(tenantSlug, tenantId, nunota)
         println("INFO: recebimento $nunota (conferência $nuconf) — aprovar por CODUSU $codusu: ${r.situacao}${if (r.liberacoes.isEmpty()) "" else " ${r.liberacoes}"}")

@@ -341,8 +341,8 @@ object LoteCompra {
         }
     }
 
-    // ─── (antigo) Depois da aprovação: validade e fabricação — o usuário de integração não tem acesso ao
-    // CACSP.salvarInformacoesLote (AA_E100003, sandbox 29/11/2026); as datas vão no aprovar (addon). ──────
+    // ─── Antes da aprovação: validade e fabricação pelo serviço nativo (CACSP.salvarInformacoesLote) ─────
+    // Cria a linha de estoque do lote se ainda não existe (ControleLoteHelper) — testado na sandbox (73714, 29/11/2026).
 
     private val BR: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
@@ -388,7 +388,7 @@ object LoteCompra {
                 val datas = porChave[cod to r["CONTROLE"]?.trim().orEmpty()] ?: return@mapNotNull null
                 Triple(seq, datas.first, datas.second)
             }
-        if (itens.isEmpty()) return "nenhum item da nota com o lote dos paletes"
+        if (itens.isEmpty()) return null
         return runCatching {
             SankhyaSpClient.chamarRaw(tenantSlug, "CACSP.salvarInformacoesLote", "mgecom", corpoValidades(itens, nunota), retentar = false)
             println("INFO: compra $nunota — validade/fabricação gravadas em ${itens.size} item(ns) de lote")
