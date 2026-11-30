@@ -27,7 +27,8 @@ import java.util.Map;
  * quantidade da nota é repartida na proporção do conferido em cada lote (o total da nota não muda; a divergência de
  * quantidade continua sendo tratada pela conferência, lote a lote).
  *
- * v1: item ligado a pedido (TGFVAR) é recusado — o WMS refaz essas ligações; fica para a próxima versão.
+ * Pedido de compra (TGFVAR): como o WMS — remove as ligações do item, divide, e recria repartindo a QTDATENDIDA de cada
+ * origem entre os itens dos lotes, na ordem, até esgotar (incluirAlterarTGFVAR do RecebimentoHelper do WMS).
  * Idempotente: produto já dividido (sem item genérico e com os lotes pedidos) é pulado.
  */
 public final class LoteNotaHelper {
@@ -64,8 +65,7 @@ public final class LoteNotaHelper {
             Map<String, Object> res = new LinkedHashMap<String, Object>();
             res.put("CODPROD", codprod);
             List<Map<String, Object>> itens = DocaHelper.lista2(
-                "SELECT I.SEQUENCIA, I.QTDNEG, I.VLRUNIT, I.PERCDESC, I.CODLOCALORIG, I.CONTROLE, NVL(P.DECQTD, 3) DECQTD, "
-                    + "(SELECT COUNT(*) FROM TGFVAR V WHERE V.NUNOTA = I.NUNOTA AND V.SEQUENCIA = I.SEQUENCIA AND V.NUNOTAORIG <> I.NUNOTA) VARS "
+                "SELECT I.SEQUENCIA, I.QTDNEG, I.VLRUNIT, I.PERCDESC, I.CODLOCALORIG, I.CONTROLE, NVL(P.DECQTD, 3) DECQTD "
                     + "FROM TGFITE I JOIN TGFPRO P ON P.CODPROD = I.CODPROD WHERE I.NUNOTA = :NUNOTA AND I.CODPROD = :CODPROD AND I.SEQUENCIA > 0 ORDER BY I.SEQUENCIA",
                 "NUNOTA", nunota, "CODPROD", codprod);
             List<Map<String, Object>> genericos = new ArrayList<Map<String, Object>>();
@@ -75,15 +75,20 @@ public final class LoteNotaHelper {
             }
             if (genericos.isEmpty()) {
                 res.put("SITUACAO", "JA_DIVIDIDO");
+                res.put("ITENS", itensPorLote(nunota, codprod));
                 feitos.add(res);
                 continue;
             }
             if (genericos.size() > 1) throw new Exception("Produto " + codprod + " tem " + genericos.size() + " itens sem lote na nota: divisão não suportada.");
             Map<String, Object> g = genericos.get(0);
-            if (DocaHelper.dec(g.get("VARS")).signum() > 0) {
-                throw new Exception("Produto " + codprod + " está ligado a pedido de compra: divisão por lote com pedido ainda não suportada.");
-            }
             BigDecimal seq = DocaHelper.dec(g.get("SEQUENCIA"));
+            // Ligações com o pedido de compra: guardadas e removidas antes de alterar (como o WMS), recriadas no fim.
+            List<Map<String, Object>> vars = DocaHelper.lista2(
+                "SELECT NUNOTAORIG, SEQUENCIAORIG, QTDATENDIDA, STATUSNOTA FROM TGFVAR WHERE NUNOTA = :NUNOTA AND SEQUENCIA = :SEQ ORDER BY NUNOTAORIG, SEQUENCIAORIG",
+                "NUNOTA", nunota, "SEQ", seq);
+            for (Map<String, Object> v : vars) {
+                dwf.removeEntity("CompraVendavariosPedido", new Object[]{nunota, seq, DocaHelper.dec(v.get("NUNOTAORIG")), DocaHelper.dec(v.get("SEQUENCIAORIG"))});
+            }
             BigDecimal qtdNota = DocaHelper.dec(g.get("QTDNEG"));
             BigDecimal vlrUnit = DocaHelper.dec(g.get("VLRUNIT"));
             BigDecimal percDesc = DocaHelper.dec(g.get("PERCDESC"));
@@ -120,6 +125,8 @@ public final class LoteNotaHelper {
             cac.incluirAlterarItem(nunota, ServiceContext.getCurrent(), (org.jdom.Element) null, false, alterados);
 
             // 2) um item novo para cada lote a mais
+            List<BigDecimal> seqs = new ArrayList<BigDecimal>();
+            seqs.add(seq);
             if (lotes.size() > 1) {
                 List<PrePersistEntityState> novos = new ArrayList<PrePersistEntityState>();
                 for (int i = 1; i < lotes.size(); i++) {
@@ -138,8 +145,29 @@ public final class LoteNotaHelper {
                     vo.setProperty("__IS_INSERINDO_DESCONTO_PUI", Boolean.TRUE);
                 }
                 cac.incluirAlterarItem(nunota, AuthenticationInfo.getCurrent(), novos, true);
+                for (PrePersistEntityState n : novos) seqs.add(n.getNewVO().asBigDecimal("SEQUENCIA"));
+            }
+            // 3) ligações com o pedido recriadas: a QTDATENDIDA de cada origem vai para os itens, na ordem, até esgotar.
+            BigDecimal[] livre = partes.toArray(new BigDecimal[0]);
+            for (Map<String, Object> v : vars) {
+                BigDecimal resta = DocaHelper.dec(v.get("QTDATENDIDA"));
+                if (resta == null) resta = BigDecimal.ZERO;
+                for (int i = 0; i < seqs.size() && resta.signum() > 0; i++) {
+                    BigDecimal q = livre[i].min(resta);
+                    if (q.signum() <= 0) continue;
+                    vincularPedido(dwf, nunota, seqs.get(i), DocaHelper.dec(v.get("NUNOTAORIG")), DocaHelper.dec(v.get("SEQUENCIAORIG")),
+                        v.get("STATUSNOTA") == null ? null : String.valueOf(v.get("STATUSNOTA")), q);
+                    livre[i] = livre[i].subtract(q);
+                    resta = resta.subtract(q);
+                }
+                // sobra (pedido atendido acima do que a nota tem): fica no primeiro item, como estava antes da divisão
+                if (resta.signum() > 0) {
+                    vincularPedido(dwf, nunota, seqs.get(0), DocaHelper.dec(v.get("NUNOTAORIG")), DocaHelper.dec(v.get("SEQUENCIAORIG")),
+                        v.get("STATUSNOTA") == null ? null : String.valueOf(v.get("STATUSNOTA")), resta);
+                }
             }
             res.put("SITUACAO", "DIVIDIDO");
+            res.put("ITENS", itensPorLote(nunota, codprod));
             res.put("LOTES", lotes.size());
             feitos.add(res);
         }
@@ -148,6 +176,44 @@ public final class LoteNotaHelper {
         } finally {
             if (centralAntes == null) br.com.sankhya.jape.util.JapeSessionContext.removeProperty("br.com.sankhya.com.CentralCompraVenda");
         }
+    }
+
+    /** Itens do produto na nota, por lote: LOTE, QTD (unidade padrão), SEQUENCIA — a Torre usa no envio da conferência. */
+    private static List<Map<String, Object>> itensPorLote(BigDecimal nunota, BigDecimal codprod) throws Exception {
+        List<Map<String, Object>> r = new ArrayList<Map<String, Object>>();
+        for (Map<String, Object> l : DocaHelper.lista2(
+            "SELECT SEQUENCIA, CONTROLE, QTDNEG FROM TGFITE WHERE NUNOTA = :NUNOTA AND CODPROD = :CODPROD AND SEQUENCIA > 0 ORDER BY SEQUENCIA",
+            "NUNOTA", nunota, "CODPROD", codprod)) {
+            Map<String, Object> m = new LinkedHashMap<String, Object>();
+            m.put("SEQUENCIA", l.get("SEQUENCIA"));
+            m.put("LOTE", l.get("CONTROLE") == null ? "" : String.valueOf(l.get("CONTROLE")).trim());
+            m.put("QTD", DocaHelper.dec(l.get("QTDNEG")).toPlainString());
+            r.add(m);
+        }
+        return r;
+    }
+
+    /** Mesmo que RecebimentoHelper.incluirAlterarTGFVAR do WMS: soma na ligação existente ou cria. */
+    private static void vincularPedido(EntityFacade dwf, BigDecimal nunota, BigDecimal seq, BigDecimal nuOrig, BigDecimal seqOrig,
+                                       String statusNota, BigDecimal qtd) throws Exception {
+        if (seq == null || seq.signum() <= 0 || seqOrig == null || seqOrig.signum() <= 0 || qtd.signum() <= 0) return;
+        br.com.sankhya.jape.bmp.PersistentLocalEntity e = null;
+        DynamicVO vo;
+        try {
+            e = dwf.findEntityByPrimaryKey("CompraVendavariosPedido", new Object[]{nunota, seq, nuOrig, seqOrig});
+            vo = (DynamicVO) e.getValueObject();
+            vo.setProperty("QTDATENDIDA", vo.asBigDecimal("QTDATENDIDA").add(qtd));
+        } catch (Exception naoAchou) {
+            vo = (DynamicVO) dwf.getDefaultValueObjectInstance("CompraVendavariosPedido");
+            vo.setProperty("NUNOTA", nunota);
+            vo.setProperty("SEQUENCIA", seq);
+            vo.setProperty("NUNOTAORIG", nuOrig);
+            vo.setProperty("SEQUENCIAORIG", seqOrig);
+            vo.setProperty("QTDATENDIDA", qtd);
+        }
+        if (statusNota != null) vo.setProperty("STATUSNOTA", statusNota);
+        if (e != null) e.setValueObject((br.com.sankhya.jape.vo.EntityVO) vo);
+        else dwf.createEntity("CompraVendavariosPedido", (br.com.sankhya.jape.vo.EntityVO) vo);
     }
 
     private static BigDecimal valorTotal(BigDecimal qtd, BigDecimal vlrUnit, BigDecimal percDesc) {

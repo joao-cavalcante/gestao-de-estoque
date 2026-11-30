@@ -524,7 +524,10 @@ object SeparacaoService {
             g.copy(qtdTotal = d.enviar)
         }
         if (diferencas.isNotEmpty()) {
-            withContext(Dispatchers.IO) { AjustePesoCompra.registrarDiferencas(tenantId, sessaoId, nunota, nuconf, diferencas) }
+            // D3 (pendência 7): produto com lote → a diferença de peso é repartida entre os lotes (nota de ajuste por lote).
+            withContext(Dispatchers.IO) {
+                AjustePesoCompra.registrarDiferencas(tenantId, sessaoId, nunota, nuconf, LoteCompra.diferencasPorLote(tenantId, sessaoId, nunota, diferencas))
+            }
         }
         AjustePesoCompra.registrarNoAddon(tenantSlug, tenantId, sessaoId, nunota, nuconf)
         return resultado
@@ -542,10 +545,16 @@ object SeparacaoService {
         // Diagnóstico (nota 57568, divergência com quantidade certa): dados do item que vão pro Sankhya.
         val itensPorProduto = withContext(Dispatchers.IO) { SeparacaoRepository.listarItens(tenantId, sessaoId, incluirSilenciosos = true) }
             .groupBy { it.codprod }
+        // D3 — lote/validade/fabricação conferidos ANTES do ajuste de peso registrar diferenças (falta → nada é gravado).
+        val exig = LoteCompra.exigencias(tenantSlug)
+        try {
+            withContext(Dispatchers.IO) { LoteCompra.aplicar(tenantId, sessaoId, nunota, gruposLidos, exig) }
+        } catch (e: LoteCompra.LoteFaltandoException) {
+            throw FinalizarSeparacaoException(e.message ?: "lote pendente")
+        }
         val gruposPeso = ajustarPesoCompra(tenantSlug, tenantId, sessaoId, nunota, nuconf, gruposLidos, itensPorProduto)
         // D3 (28/11/2026) — compra com lote no palete: o lido sem lote vai dividido pelos lotes dos paletes.
-        val grupos = try {
-            val exig = LoteCompra.exigencias(tenantSlug)
+        var grupos = try {
             withContext(Dispatchers.IO) { LoteCompra.aplicar(tenantId, sessaoId, nunota, gruposPeso, exig) }
         } catch (e: LoteCompra.LoteFaltandoException) {
             throw FinalizarSeparacaoException(e.message ?: "lote pendente")
@@ -554,11 +563,12 @@ object SeparacaoService {
         // só confere o lote que está no item). Falha = nada enviado, a finalização para com a mensagem do addon.
         val produtosDivididos = grupos.filter { it.controleOrigem != null }.map { it.codprod }.toSet()
         if (produtosDivididos.isNotEmpty()) {
-            try {
+            val naNota = try {
                 LoteCompra.dividirNaNota(tenantSlug, tenantId, sessaoId, nunota, produtosDivididos)
             } catch (e: Exception) {
                 throw FinalizarSeparacaoException("Não dividiu a nota por lote: ${e.message}")
             }
+            grupos = LoteCompra.conciliar(grupos, naNota)
         }
         grupos.forEach { g ->
             val it0 = itensPorProduto[g.codprod]?.firstOrNull()

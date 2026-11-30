@@ -87,4 +87,36 @@ class LoteCompraTest {
         val ok = mapOf(3016 to listOf("P1" to LoteCompra.LinhaLote("A", d("30"), LocalDate.of(2027, 5, 1), LocalDate.of(2026, 11, 1))))
         assertEquals("A", LoteCompra.dividir(listOf(g), setOf(3016), ok, mapOf(3016 to d("30")), ex).single().controle)
     }
+
+    @Test
+    fun `concilia com a quantidade que ficou na nota quando o lido bate`() {
+        val partes = LoteCompra.dividir(listOf(g.copy(qtdTotal = d("100"))), setOf(3016),
+            mapOf(3016 to listOf(linha("A", "1"), linha("B", "2"))), mapOf(3016 to d("3")))
+        assertEquals(d("33.33333"), partes[0].qtdTotal)
+        val nota = mapOf(3016 to mapOf("A" to d("33.333"), "B" to d("66.667")))
+        val c = LoteCompra.conciliar(partes, nota)
+        assertEquals(d("33.333"), c[0].qtdTotal)
+        assertEquals(d("66.667"), c[1].qtdTotal)
+        // com divergência (lido 90 x nota 100) fica a proporção dos paletes
+        val div = LoteCompra.dividir(listOf(g.copy(qtdTotal = d("90"))), setOf(3016), mapOf(3016 to listOf(linha("A", "1"), linha("B", "2"))), mapOf(3016 to d("3")))
+        assertEquals(div, LoteCompra.conciliar(div, nota))
+    }
+
+    @Test
+    fun `diferenca de peso repartida por lote`() {
+        val dif = listOf(Triple(g.copy(qtdTotal = d("102"), qtdNegociada = d("100")), d("102"), d("2")))
+        val r = LoteCompra.repartirDiferencas(dif, setOf(3016), mapOf(3016 to listOf(linha("A", "25"), linha("B", "75"))))
+        assertEquals(listOf("A", "B"), r.map { it.first.controle })
+        assertEquals(0, d("2").compareTo(r.fold(BigDecimal.ZERO) { a, x -> a + x.third }))
+        assertEquals(d("0.500"), r[0].third)
+        assertEquals(0, d("100").compareTo(r.fold(BigDecimal.ZERO) { a, x -> a + x.first.qtdNegociada!! }))
+    }
+
+    @Test
+    fun `le os itens por lote da resposta do addon`() {
+        val j = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"body":{"CONTRATO":"6","PRODUTOS":[{"CODPROD":3016,"SITUACAO":"DIVIDIDO","ITENS":[{"SEQUENCIA":1,"LOTE":"A","QTD":"120"},{"SEQUENCIA":4,"LOTE":"B","QTD":"120"}]}]}}"""
+        ) as kotlinx.serialization.json.JsonObject
+        assertEquals(mapOf(3016 to mapOf("A" to d("120"), "B" to d("120"))), LoteCompra.lerItensPorLote(j))
+    }
 }

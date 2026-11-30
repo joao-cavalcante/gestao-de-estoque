@@ -216,13 +216,103 @@ object LoteCompra {
         }
     }
 
-    /** Pede ao addon a divisão do item da nota pelos lotes dos produtos que foram divididos para o envio. */
-    suspend fun dividirNaNota(tenantSlug: String, tenantId: UUID, sessaoId: UUID, nunota: Long, produtos: Set<Int>) {
-        if (produtos.isEmpty()) return
+    /**
+     * Pede ao addon a divisão do item da nota pelos lotes dos produtos que foram divididos para o envio. Devolve, por
+     * produto, a quantidade que ficou na nota em cada lote (unidade padrão) — a conferência manda exatamente isso.
+     */
+    suspend fun dividirNaNota(tenantSlug: String, tenantId: UUID, sessaoId: UUID, nunota: Long, produtos: Set<Int>): Map<Int, Map<String, BigDecimal>> {
+        if (produtos.isEmpty()) return emptyMap()
         val corpo = corpoDividir(nunota, lotesDosPaletes(tenantId, sessaoId), produtos)
         val r = SankhyaSpClient.chamarRaw(tenantSlug, "RecebimentoSP.dividirLotes", "torre", corpo, retentar = false)
-        println("INFO: compra $nunota — itens da nota divididos por lote: ${r.toString().take(400)}")
+        println("INFO: compra $nunota — itens da nota divididos por lote: ${r.toString().take(600)}")
         wms.backend.recebimentodoca.RecebimentoFiscal.marcarLotesDivididos(tenantId, nunota.toInt())
+        return lerItensPorLote(r)
+    }
+
+    private fun txt(e: kotlinx.serialization.json.JsonElement?): String? =
+        ((e as? JsonObject)?.get("$") ?: e)?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim() }
+
+    /** PRODUTOS[].ITENS[] {LOTE, QTD} da resposta do dividirLotes. */
+    internal fun lerItensPorLote(resposta: JsonObject): Map<Int, Map<String, BigDecimal>> {
+        val corpo = resposta["body"] as? JsonObject ?: resposta
+        val prods = corpo["PRODUTOS"] as? kotlinx.serialization.json.JsonArray ?: return emptyMap()
+        return prods.mapNotNull { p ->
+            val o = p as? JsonObject ?: return@mapNotNull null
+            val cod = txt(o["CODPROD"])?.substringBefore('.')?.toIntOrNull() ?: return@mapNotNull null
+            val itens = (o["ITENS"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { i ->
+                val io = i as? JsonObject ?: return@mapNotNull null
+                val lote = txt(io["LOTE"])?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val q = txt(io["QTD"])?.toBigDecimalOrNull() ?: return@mapNotNull null
+                lote to q
+            }.groupBy({ it.first }, { it.second }).mapValues { (_, v) -> v.fold(BigDecimal.ZERO, BigDecimal::add) }
+            cod to itens
+        }.toMap()
+    }
+
+    /**
+     * Conferido por lote = o que ficou na nota em cada lote, quando o lido do produto bate com a nota (a Torre arredonda
+     * com 5 casas e o addon com as do produto; sem isso um lote sairia 0,0003 "a maior"). Com divergência, fica a
+     * proporção dos paletes (a diferença é real e a conferência trata).
+     */
+    internal fun conciliar(grupos: List<SeparacaoRepository.GrupoConferido>, nota: Map<Int, Map<String, BigDecimal>>): List<SeparacaoRepository.GrupoConferido> {
+        val porProduto = grupos.filter { it.controleOrigem != null }.groupBy { it.codprod }
+        val trocar = HashMap<Pair<Int, String>, BigDecimal>()
+        for ((cod, gs) in porProduto) {
+            val n = nota[cod] ?: continue
+            val lido = gs.fold(BigDecimal.ZERO) { a, g -> a + g.qtdTotal }
+            val naNota = gs.fold(BigDecimal.ZERO) { a, g -> a + (n[g.controle] ?: BigDecimal.ZERO) }
+            if (gs.any { n[it.controle] == null }) continue
+            if ((lido - naNota).abs() <= BigDecimal("0.001")) gs.forEach { trocar[cod to it.controle] = n[it.controle]!! }
+        }
+        if (trocar.isEmpty()) return grupos
+        return grupos.map { g ->
+            val q = trocar[g.codprod to g.controle] ?: return@map g
+            val tara = g.pesoLiquido?.let { ((g.pesoBruto ?: it) - it).max(BigDecimal.ZERO) }
+            g.copy(qtdTotal = q, pesoLiquido = g.pesoLiquido?.let { q }, pesoBruto = tara?.let { q + it })
+        }
+    }
+
+    // ─── Ajuste de peso com lote (pendência 7): a diferença do produto é repartida entre os lotes ──────
+
+    /**
+     * (grupo, lido, diferença) do produto com lote → uma linha por lote, na proporção dos paletes (a última leva o
+     * resto, 3 casas): a nota de ajuste sai lote a lote (o item de ajuste casa com o item da compra pelo lote).
+     */
+    internal fun repartirDiferencas(
+        difs: List<Triple<SeparacaoRepository.GrupoConferido, BigDecimal, BigDecimal>>,
+        comLote: Set<Int>,
+        lotes: Map<Int, List<Pair<String?, LinhaLote>>>,
+    ): List<Triple<SeparacaoRepository.GrupoConferido, BigDecimal, BigDecimal>> = difs.flatMap { d ->
+        val (g, lido, dif) = d
+        if (g.codprod !in comLote || !branco(g.controle)) return@flatMap listOf(d)
+        val porLote = lotes[g.codprod].orEmpty().filter { it.second.lote.isNotEmpty() }
+            .groupBy { it.second.lote }.mapValues { (_, v) -> v.fold(BigDecimal.ZERO) { a, l -> a + l.second.qtd } }
+            .entries.sortedBy { it.key }
+        val total = porLote.fold(BigDecimal.ZERO) { a, e -> a + e.value }
+        if (porLote.isEmpty() || total.signum() == 0) return@flatMap listOf(d)
+        var rLido = lido
+        var rDif = dif
+        var rNeg = g.qtdNegociada ?: BigDecimal.ZERO
+        porLote.mapIndexed { i, (lote, q) ->
+            val ultima = i == porLote.lastIndex
+            val share = q.divide(total, 10, RoundingMode.HALF_UP)
+            val l = if (ultima) rLido else (lido * share).setScale(3, RoundingMode.HALF_UP)
+            val df = if (ultima) rDif else (dif * share).setScale(3, RoundingMode.HALF_UP)
+            val ng = if (ultima) rNeg else ((g.qtdNegociada ?: BigDecimal.ZERO) * share).setScale(3, RoundingMode.HALF_UP)
+            rLido -= l; rDif -= df; rNeg -= ng
+            Triple(g.copy(controle = lote, qtdNegociada = ng, qtdTotal = l), l, df)
+        }
+    }
+
+    /** Chamado no ajuste de peso da compra antes de registrar as diferenças. Fora de compra com lote, devolve igual. */
+    fun diferencasPorLote(
+        tenantId: UUID, sessaoId: UUID, nunota: Long,
+        difs: List<Triple<SeparacaoRepository.GrupoConferido, BigDecimal, BigDecimal>>,
+    ): List<Triple<SeparacaoRepository.GrupoConferido, BigDecimal, BigDecimal>> {
+        if (difs.isEmpty() || !ehCompra(tenantId, nunota)) return difs
+        val comLote = produtosComLote(tenantId, sessaoId)
+        if (difs.none { it.first.codprod in comLote }) return difs
+        return repartirDiferencas(difs, comLote, lotesDosPaletes(tenantId, sessaoId))
     }
 
     // ─── Na aprovação: validade e fabricação vão junto (o addon grava antes de confirmar) ───────────────
