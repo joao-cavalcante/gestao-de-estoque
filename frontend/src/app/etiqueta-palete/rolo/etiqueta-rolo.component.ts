@@ -41,7 +41,25 @@ export class EtiquetaRoloComponent implements OnInit {
   ngOnInit(): void {
     const n = (this.route.snapshot.queryParamMap.get('n') ?? '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^P\d{7}$/.test(x));
     this.codigos.set(n);
-    if (n.length) setTimeout(() => window.print(), 400);
+    if (n.length) void this.imprimirQuandoPronto();
+  }
+
+  /**
+   * 30/11/2026: a impressão saía em branco na aba nova — o print disparava antes de a página terminar de carregar.
+   * Espera a carga da página, as fontes e as imagens (logo, barras) e dois quadros de desenho.
+   */
+  private async imprimirQuandoPronto(): Promise<void> {
+    if (document.readyState !== 'complete') await new Promise<void>((r) => window.addEventListener('load', () => r(), { once: true }));
+    try {
+      await (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts?.ready;
+    } catch {
+      /* sem API de fontes */
+    }
+    await Promise.all(
+      Array.from(document.images).filter((i) => !i.complete).map((i) => new Promise<void>((r) => { i.onload = i.onerror = () => r(); })),
+    );
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    window.print();
   }
 
   imprimir(): void {

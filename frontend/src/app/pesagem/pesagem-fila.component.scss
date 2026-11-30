@@ -10,7 +10,8 @@
   }
 }
 
-.pf-corpo { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: start; }
+// 30/11/2026: cards do mesmo tamanho (a fila vazia ficava baixa ao lado do painel de pesar).
+.pf-corpo { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 16px; align-items: stretch; min-height: calc(100vh - 160px); }
 @media (max-width: 900px) { .pf-corpo { grid-template-columns: 1fr; } }
 
 .pf-fila {
@@ -77,3 +78,8 @@
   &[data-tom='ok'] { background: color-mix(in srgb, #1a7f37 12%, transparent); color: #1a7f37; }
   &[data-tom='erro'] { background: color-mix(in srgb, #c62828 12%, transparent); color: #c62828; }
 }
+
+.pf-fila, .pf-pesar { min-height: 100%; }
+.pf-fila { overflow-y: auto; }
+.pf-pesar > .pf-vazio:only-child { margin: auto; text-align: center; }
+.pf-item { min-height: 92px; align-content: center; }

@@ -1,3 +1,4 @@
+import { imprimirQuandoPronto } from '../shared/etiqueta/imprimir-quando-pronto';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { ET_COMPONENTES, classeTamanhoTexto } from '../shared/etiqueta/et-componentes';
@@ -40,7 +41,7 @@ export class EtiquetaPaleteComponent implements OnInit {
         this.paletes.set(l);
         this.carregando.set(false);
         if (l.length > 0 && !nunota) {
-          setTimeout(() => window.print(), 300);
+          setTimeout(() => void imprimirQuandoPronto(), 50);
           this.api.marcarImpresso(l.map((p) => p.id)).subscribe({ error: () => undefined });
         }
       },
