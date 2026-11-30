@@ -341,6 +341,36 @@ object LoteCompra {
         }
     }
 
+    /**
+     * Antes de aprovar: paletes de produto com lote sem a validade/fabricação que o cliente exige (texto para a mesa,
+     * null = nada pendente). Evita mandar ao Sankhya uma confirmação que ele vai recusar.
+     */
+    suspend fun datasPendentes(tenantSlug: String, tenantId: UUID, nunota: Long): String? {
+        if (!ehCompra(tenantId, nunota)) return null
+        val sessao = SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota) ?: return null
+        val sid = UUID.fromString(sessao.id)
+        val comLote = produtosComLote(tenantId, sid)
+        if (comLote.isEmpty()) return null
+        val ex = exigencias(tenantSlug)
+        if (!ex.validade && !ex.fabricacao) return null
+        val faltas = TenantTx.run(tenantId) {
+            val ativos = RecebimentoPaletesTable.selectAll()
+                .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sid) and (RecebimentoPaletesTable.canceladoEm.isNull()) }
+                .associate { it[RecebimentoPaletesTable.id] to it[RecebimentoPaletesTable.uma] }
+            RecebimentoPaleteItensTable.selectAll().where { RecebimentoPaleteItensTable.tenantId eq tenantId }
+                .filter { it[RecebimentoPaleteItensTable.paleteId] in ativos.keys && it[RecebimentoPaleteItensTable.codprod] in comLote }
+                .mapNotNull { r ->
+                    val falta = listOfNotNull(
+                        "lote".takeIf { branco(r[RecebimentoPaleteItensTable.lote]) },
+                        "validade".takeIf { ex.validade && r[RecebimentoPaleteItensTable.validade] == null },
+                        "fabricação".takeIf { ex.fabricacao && r[RecebimentoPaleteItensTable.fabricacao] == null },
+                    )
+                    if (falta.isEmpty()) null else "${ativos[r[RecebimentoPaleteItensTable.paleteId]]} (produto ${r[RecebimentoPaleteItensTable.codprod]}): ${falta.joinToString(", ")}"
+                }
+        }
+        return if (faltas.isEmpty()) null else "Falta no palete — " + faltas.joinToString("; ") + ". Complete na doca: Recebimento → compra → palete."
+    }
+
     // ─── Antes da aprovação: validade e fabricação pelo serviço nativo (CACSP.salvarInformacoesLote) ─────
     // Cria a linha de estoque do lote se ainda não existe (ControleLoteHelper) — testado na sandbox (73714, 29/11/2026).
 

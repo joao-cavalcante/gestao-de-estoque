@@ -47,6 +47,7 @@ object EntradaAprovacao {
         // Não repete sozinho: aprovar confirma nota. Se a resposta se perder, nova aprovação devolve JAEXISTIA.
         // D3 (29/11/2026): validade/fabricação dos lotes pelo serviço nativo (CACSP.salvarInformacoesLote) ANTES de
         // confirmar — a confirmação recusa lote sem as datas (LOTEDTVAL/LOTEDTFAB). Falha = não aprova.
+        wms.backend.separacao.LoteCompra.datasPendentes(tenantSlug, tenantId, nunota)?.let { throw AprovacaoException(it) }
         wms.backend.separacao.LoteCompra.gravarValidades(tenantSlug, tenantId, nunota)?.let {
             throw AprovacaoException("Validade/fabricação dos lotes não gravada no Sankhya: $it")
         }
