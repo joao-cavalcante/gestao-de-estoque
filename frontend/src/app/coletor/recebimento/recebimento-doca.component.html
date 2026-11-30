@@ -225,17 +225,37 @@
                       <span class="rd-rotulo">{{ linhas.length > 1 ? 'Lote ' + (i + 1) : 'Lote' }}</span>
                       @if (linhas.length > 1) { <button type="button" class="rd-link" (click)="removerLinha(i)">Remover</button> }
                     </div>
-                    <input class="cl-leitura__input" [name]="'lote' + i" [(ngModel)]="l.lote" autocapitalize="characters" maxlength="20" placeholder="Lote" />
-                    <input class="cl-leitura__input" [name]="'val' + i" [(ngModel)]="l.validadeTexto" inputmode="numeric" placeholder="Validade DD/MM/AA ou MM/AA" />
-                    <input class="cl-leitura__input" [name]="'fab' + i" [(ngModel)]="l.fabricacaoTexto" inputmode="numeric"
-                      [placeholder]="exigenciasItem().fabricacao ? 'Fabricação DD/MM/AA (obrigatória)' : 'Fabricação DD/MM/AA (opcional)'" />
+                    <label class="rd-campo">
+                      <span>Lote<b class="rd-obrig" aria-hidden="true">*</b></span>
+                      <input class="cl-leitura__input" [name]="'lote' + i" [(ngModel)]="l.lote" autocapitalize="characters" maxlength="20" required />
+                    </label>
+                    <div class="rd-datas">
+                      <label class="rd-campo">
+                        <span>Validade@if (exigenciasItem().validade) {<b class="rd-obrig" aria-hidden="true">*</b>}</span>
+                        <input class="cl-leitura__input" [name]="'val' + i" [ngModel]="l.validadeTexto" (ngModelChange)="l.validadeTexto = mascaraData($event)"
+                          inputmode="numeric" placeholder="DD/MM/AA" maxlength="10" [required]="exigenciasItem().validade" />
+                      </label>
+                      <label class="rd-campo">
+                        <span>Fabricação@if (exigenciasItem().fabricacao) {<b class="rd-obrig" aria-hidden="true">*</b>}</span>
+                        <input class="cl-leitura__input" [name]="'fab' + i" [ngModel]="l.fabricacaoTexto" (ngModelChange)="l.fabricacaoTexto = mascaraData($event)"
+                          inputmode="numeric" placeholder="DD/MM/AA" maxlength="10" [required]="exigenciasItem().fabricacao" />
+                      </label>
+                    </div>
                     @if (situacaoValidade(l); as v) {
                       @if (v.texto) { <span class="rd-val" [attr.data-tom]="v.tom">{{ v.texto }}</span> }
                     }
                     @if (linhas.length > 1) {
-                      <input class="cl-leitura__input" [name]="'qtd' + i" [(ngModel)]="l.qtdTexto" inputmode="decimal" [placeholder]="'Quantidade (' + unidadeItem(it) + ')'" />
+                      <label class="rd-campo">
+                        <span>Quantidade ({{ unidadeItem(it) }})<b class="rd-obrig" aria-hidden="true">*</b></span>
+                        <input class="cl-leitura__input" [name]="'qtd' + i" [(ngModel)]="l.qtdTexto" inputmode="decimal" required />
+                      </label>
                     }
                   </div>
+                }
+                @if (linhas.length > 1) {
+                  @if (somaLotes(); as s) {
+                    <p class="rd-soma" [attr.data-tom]="s.tom">No palete {{ s.total }} {{ unidadeItem(it) }} · nos lotes {{ s.soma }} · {{ s.texto }}</p>
+                  }
                 }
                 <button type="button" class="cl-botao cl-botao--contorno" (click)="outroLote()">+ Outro lote neste palete</button>
 

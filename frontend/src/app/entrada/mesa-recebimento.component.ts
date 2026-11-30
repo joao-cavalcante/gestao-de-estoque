@@ -99,6 +99,10 @@ export class MesaRecebimentoComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnInit(): void {
     this.syncSub = this.syncTick.onTick.subscribe(() => this.carregar());
+    // 30/11/2026: a conferência finalizada aparecia só no ciclo de sync (precisava de refresh) — relê a cada 10 s.
+    this.timerMesa = setInterval(() => {
+      if (document.visibilityState === 'visible') this.carregar();
+    }, 10_000);
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -191,7 +195,10 @@ export class MesaRecebimentoComponent implements OnInit, OnChanges, OnDestroy {
     });
   }
 
+  private timerMesa?: ReturnType<typeof setInterval>;
+
   ngOnDestroy(): void {
+    if (this.timerMesa) clearInterval(this.timerMesa);
     this.syncSub?.unsubscribe();
     this.req?.unsubscribe();
     clearTimeout(this.timerCorte);

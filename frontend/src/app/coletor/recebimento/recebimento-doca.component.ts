@@ -122,12 +122,13 @@ export class RecebimentoDocaComponent implements OnInit {
     this.carregar();
   }
 
-  carregar(): void {
+  carregar(depois?: (d: Doca) => void): void {
     this.carregando.set(true);
     this.api.doca(this.nunota).subscribe({
       next: (d) => {
         this.doca.set(d);
         this.carregando.set(false);
+        depois?.(d);
         for (const p of d.paletes) for (const i of p.itens) if (i.lote) this.ultimoLote[i.codprod] = this.linhaDe(i);
         const pal = this.palete();
         if (pal) this.palete.set(d.paletes.find((p) => p.id === pal.id) ?? null);
@@ -349,7 +350,12 @@ export class RecebimentoDocaComponent implements OnInit {
   outroLote(): void {
     const it = this.item();
     if (this.linhas.length === 1 && !this.linhas[0].qtdTexto && it) this.linhas[0].qtdTexto = '';
-    this.linhas.push({ lote: '', validadeTexto: '', fabricacao: null, origem: 'DIGITADO', qtdTexto: '' });
+    // O lote novo já vem com o que falta para fechar o palete (quando os anteriores já têm quantidade).
+    const total = it ? (it.qtdComercial ?? it.qtd) : 0;
+    const todasComQtd = this.linhas.every((l) => Number(String(l.qtdTexto).replace(',', '.')) > 0);
+    const soma = this.linhas.reduce((a, l) => a + (Number(String(l.qtdTexto).replace(',', '.')) || 0), 0);
+    const resta = Math.round((total - soma) * 1000) / 1000;
+    this.linhas.push({ lote: '', validadeTexto: '', fabricacao: null, origem: 'DIGITADO', qtdTexto: todasComQtd && resta > 0 ? String(resta).replace('.', ',') : '' });
   }
 
   removerLinha(i: number): void {
@@ -369,6 +375,27 @@ export class RecebimentoDocaComponent implements OnInit {
     if (d < 0) return { iso, texto: `Vencido há ${-d} dias`, tom: 'erro' };
     if (d < VALIDADE_MINIMA_DIAS) return { iso, texto: `Vence em ${d} dias (mínimo ${VALIDADE_MINIMA_DIAS})`, tom: 'atencao' };
     return { iso, texto: `${dataBr(iso)} · ${d} dias`, tom: 'ok' };
+  }
+
+  /** Máscara de data: só números → DD/MM/AA (ou MM/AA com 4 dígitos). A barra entra sozinha. */
+  mascaraData(v: string): string {
+    const d = String(v ?? '').replace(/\D/g, '').slice(0, 8);
+    if (d.length <= 2) return d;
+    if (d.length <= 4) return `${d.slice(0, 2)}/${d.slice(2)}`;
+    return `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+  }
+
+  /** Total do palete × soma dos lotes (unidade da etiqueta), ao vivo. */
+  somaLotes(): { total: string; soma: string; texto: string; tom: 'ok' | 'atencao' | 'erro' } | null {
+    const it = this.item();
+    if (!it || this.linhas.length < 2) return null;
+    const total = it.qtdComercial ?? it.qtd;
+    const soma = this.linhas.reduce((a, l) => a + (Number(String(l.qtdTexto).replace(',', '.')) || 0), 0);
+    const dif = Math.round((total - soma) * 1000) / 1000;
+    const f = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+    if (dif === 0) return { total: f(total), soma: f(soma), texto: 'confere', tom: 'ok' };
+    if (dif > 0) return { total: f(total), soma: f(soma), texto: `faltam ${f(dif)}`, tom: 'atencao' };
+    return { total: f(total), soma: f(soma), texto: `passou ${f(-dif)}`, tom: 'erro' };
   }
 
   /** O Sankhya controla lote deste produto e o que a confirmação exige (parâmetros do cliente). */
@@ -432,8 +459,20 @@ export class RecebimentoDocaComponent implements OnInit {
         this.aviso.set(alerta
           ? { tom: 'atencao', titulo: `Palete ${p.uma}: lote gravado`, mensagem: 'Validade abaixo do mínimo — avise o líder.' }
           : { tom: 'ok', titulo: `Palete ${p.uma}: lote gravado` });
-        this.passo.set('doca');
-        this.carregar();
+        // 30/11/2026: segue direto para o próximo palete com lote pendente (voltar à doca a cada palete quebrava o fluxo).
+        const feito = `${p.id}|${it.codprod}`;
+        this.carregar((d) => {
+          for (const pal of d.paletes) {
+            const pend = pal.itens.find((x) => !x.lote && `${pal.id}|${x.codprod}` !== feito);
+            if (pend) {
+              this.abrirPalete(pal, pend);
+              this.aviso.set({ tom: 'ok', titulo: `Palete ${p.uma}: lote gravado`, mensagem: `Agora o palete ${pal.uma}.` });
+              return;
+            }
+          }
+          this.passo.set('doca');
+          this.aviso.set({ tom: 'ok', titulo: 'Todos os paletes com lote', mensagem: 'Pode finalizar a conferência.' });
+        });
       },
       error: (e) => {
         this.ocupado.set(false);

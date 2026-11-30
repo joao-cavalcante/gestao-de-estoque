@@ -184,3 +184,22 @@
   align-items: center;
   font-size: 13px;
 }
+
+// 30/11/2026 — campos com rótulo, * discreto nos obrigatórios, datas lado a lado, soma dos lotes ao vivo.
+.rd-campo {
+  display: grid;
+  gap: 4px;
+
+  > span { font-size: 12px; font-weight: 600; color: var(--oq-text-muted); }
+}
+.rd-obrig { color: #c62828; font-weight: 700; margin-left: 2px; }
+.rd-datas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rd-soma {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+
+  &[data-tom='ok'] { color: #1a7f37; }
+  &[data-tom='atencao'] { color: #8a6500; }
+  &[data-tom='erro'] { color: #c62828; }
+}

@@ -74,6 +74,26 @@ export class SyncTickService implements OnDestroy {
     });
   }
 
+  /**
+   * Força o sync AGORA e chama [depois] quando terminar (com sucesso ou não) — leitura de nota que ainda não chegou
+   * (liberada há pouco no Sankhya). Se já houver um sync forçado em andamento, espera o próximo tick.
+   */
+  forcarAgora(depois: () => void): void {
+    const tenant = this.auth.obterTenantSlug();
+    if (!tenant) return depois();
+    this.sincronizando.set(true);
+    this.http.post('/api/tarefas/sincronizar', null, { params: { tenant } }).subscribe({
+      next: () => {
+        this.finalizarForcado();
+        depois();
+      },
+      error: () => {
+        this.finalizarForcado();
+        depois();
+      },
+    });
+  }
+
   private finalizarForcado(): void {
     this.sincronizando.set(false);
     this.segundosDesdeSync.set(0);

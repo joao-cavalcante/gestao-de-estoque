@@ -1,3 +1,4 @@
+import { SyncTickService } from '../shared/app-header/sync-tick.service';
 import { Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -69,6 +70,7 @@ export class ColetorFilaComponent implements OnInit, OnDestroy {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly feedback = inject(ActionFeedbackService);
+  private readonly sync = inject(SyncTickService);
   readonly tema = inject(ThemeService);
 
   @ViewChild('campo') campo?: ElementRef<HTMLInputElement>;
@@ -174,15 +176,16 @@ export class ColetorFilaComponent implements OnInit, OnDestroy {
     }
     const resultado = resolverBusca(codigo, this.tarefas()!);
     if (resultado.tipo === 'nao-encontrado') {
-      // A fila local pode estar até 1 min atrasada: relê do servidor UMA vez antes de dizer "não encontrado".
+      // A nota pode ter sido liberada há pouco no Sankhya: força a sincronização (30/11/2026 — antes só relia a fila
+      // local, que espera o ciclo) e procura de novo antes de dizer "não encontrado".
       this.estado.set({ tipo: 'processando', codigo });
-      this.carregar(() => {
+      this.sync.forcarAgora(() => this.carregar(() => {
         if (this.erroCarga()) {
           this.mostrarErroComunicacao();
           return;
         }
         this.aplicar(resolverBusca(codigo, this.tarefas() ?? []));
-      });
+      }));
       return;
     }
     this.aplicar(resultado);

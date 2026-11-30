@@ -1,3 +1,4 @@
+import { SyncTickService } from '../../shared/app-header/sync-tick.service';
 import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -25,6 +26,7 @@ export class RecebimentoListaComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly feedback = inject(ActionFeedbackService);
+  private readonly sync = inject(SyncTickService);
   readonly tema = inject(ThemeService);
 
   @ViewChild('campo') campo?: ElementRef<HTMLInputElement>;
@@ -43,13 +45,14 @@ export class RecebimentoListaComponent implements OnInit {
     setTimeout(() => this.campo?.nativeElement.focus({ preventScroll: true }));
   }
 
-  carregar(): void {
+  carregar(depois?: () => void): void {
     this.carregando.set(true);
     this.api.listar().subscribe({
       next: (l) => {
         this.lista.set([...l].sort((a, b) => a.nunota - b.nunota));
         this.erro.set(null);
         this.carregando.set(false);
+        depois?.();
       },
       error: (e) => {
         this.erro.set(e?.error?.erro ?? 'As compras não foram carregadas.');
@@ -68,8 +71,21 @@ export class RecebimentoListaComponent implements OnInit {
       this.feedback.trigger('PRODUTO_CORRETO');
       this.abrir(achou);
     } else {
-      this.feedback.trigger('PRODUTO_NAO_ENCONTRADO');
-      this.aviso.set(`${c}: compra não encontrada na doca.`);
+      // 30/11/2026: liberada há pouco no Sankhya pode não ter sincronizado — força a sincronização e procura de novo.
+      this.aviso.set(`${c}: buscando no Sankhya…`);
+      this.sync.forcarAgora(() => {
+        this.carregar(() => {
+          const de = (this.lista() ?? []).find((r) => r.nunota === n || r.numeroNota === n);
+          if (de) {
+            this.aviso.set(null);
+            this.feedback.trigger('PRODUTO_CORRETO');
+            this.abrir(de);
+          } else {
+            this.feedback.trigger('PRODUTO_NAO_ENCONTRADO');
+            this.aviso.set(`${c}: compra não encontrada (confira se foi liberada para conferência no Sankhya).`);
+          }
+        });
+      });
     }
   }
 
