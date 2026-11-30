@@ -1,6 +1,7 @@
 <div class="oq-page pf">
   <header class="oq-page__header pf-topo">
     <h1 class="pf-titulo"><oq-icon name="balanca" [size]="20" /> Pesagem</h1>
+    <oq-rolo-etiquetas />
     <label class="pf-balanca">
       Balança
       <select [ngModel]="balancaId" (ngModelChange)="trocarBalanca($event)">

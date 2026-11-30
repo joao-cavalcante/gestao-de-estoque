@@ -1,3 +1,4 @@
+import { RoloEtiquetasBotaoComponent } from '../../etiqueta-palete/rolo/rolo-etiquetas-botao.component';
 import { SyncTickService } from '../../shared/app-header/sync-tick.service';
 import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,7 @@ import { definirPreferenciaTorre } from '../coletor-modo';
 @Component({
   selector: 'app-recebimento-lista',
   standalone: true,
-  imports: [FormsModule, OqIconComponent, OqSpinnerComponent],
+  imports: [FormsModule, OqIconComponent, OqSpinnerComponent, RoloEtiquetasBotaoComponent],
   templateUrl: './recebimento-lista.component.html',
   styleUrls: ['../coletor-fila.component.scss'],
 })

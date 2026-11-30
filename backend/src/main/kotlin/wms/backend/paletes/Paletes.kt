@@ -57,8 +57,30 @@ object RecebimentoPaletesTable : Table("app.recebimento_paletes") {
     val temperatura = decimal("temperatura", 6, 2).nullable()
     /** V84 — conferente dono do palete (o que ele leu sai do bolso dele). */
     val criadoPorUser = uuid("criado_por_user").nullable()
+    /** V87 — aberto pela etiqueta do rolo, ainda recebendo leituras. */
+    val aberto = bool("aberto").default(false)
     override val primaryKey = PrimaryKey(id)
 }
+
+/** V87 — etiquetas de palete impressas em rolo (só o código). */
+object PaleteEtiquetasTable : Table("app.palete_etiquetas") {
+    val tenantId = uuid("tenant_id")
+    val numero = long("numero")
+    val uma = text("uma")
+    val impressoEm = timestamp("impresso_em")
+    val impressoPor = text("impresso_por").nullable()
+    val usadoEm = timestamp("usado_em").nullable()
+    override val primaryKey = PrimaryKey(tenantId, numero)
+}
+
+@Serializable
+data class EtiquetaRoloDto(val numero: Long, val uma: String)
+
+@Serializable
+data class RoloRequest(val quantidade: Int)
+
+@Serializable
+data class EtiquetaPaleteRequest(val uma: String)
 
 object RecebimentoPaleteItensTable : Table("app.recebimento_palete_itens") {
     val id = uuid("id")
@@ -121,7 +143,13 @@ data class PaleteDto(
 )
 
 @Serializable
-data class ResumoPaletesDto(val permitirMisto: Boolean, val pendentes: List<PaleteItemDto>, val paletes: List<PaleteDto>)
+data class ResumoPaletesDto(
+    val permitirMisto: Boolean,
+    val pendentes: List<PaleteItemDto>,
+    val paletes: List<PaleteDto>,
+    /** V87 — palete aberto pela etiqueta do rolo para este conferente (null = nenhum). */
+    val paleteAberto: String? = null,
+)
 
 @Serializable
 data class ChaveProduto(val codprod: Int, val controle: String = " ")
@@ -302,7 +330,7 @@ object Paletes {
         val itens = RecebimentoPaleteItensTable.selectAll().where { RecebimentoPaleteItensTable.tenantId eq tenantId }
             .filter { it[RecebimentoPaleteItensTable.paleteId] in ids }
             .groupBy { it[RecebimentoPaleteItensTable.paleteId] }
-        return sel.map { p ->
+        return sel.filter { p -> !(p[RecebimentoPaletesTable.aberto] && itens[p[RecebimentoPaletesTable.id]].isNullOrEmpty()) }.map { p ->
             PaleteDto(
                 id = p[RecebimentoPaletesTable.id].toString(),
                 nunota = p[RecebimentoPaletesTable.nunota],
@@ -344,7 +372,8 @@ object Paletes {
         val pend = pendentesDe(tenantId, sessaoId, userId).map { (k, q) -> item(k.first, k.second, q, metas[k]) }.sortedBy { it.codprod }
         val todos = RecebimentoPaletesTable.selectAll()
             .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sessaoId) }.toList()
-        ResumoPaletesDto(permitirMisto(tenantId), pend, paletesDto(tenantId, { it[RecebimentoPaletesTable.canceladoEm] == null }, todos))
+        val aberto = todos.firstOrNull { it[RecebimentoPaletesTable.aberto] && it[RecebimentoPaletesTable.canceladoEm] == null && it[RecebimentoPaletesTable.criadoPorUser] == userId }
+        ResumoPaletesDto(permitirMisto(tenantId), pend, paletesDto(tenantId, { it[RecebimentoPaletesTable.canceladoEm] == null }, todos), aberto?.get(RecebimentoPaletesTable.uma))
     }
 
     /** Fecha palete(s) com o que está sem palete. Devolve os paletes criados (para imprimir). */
@@ -376,11 +405,26 @@ object Paletes {
             .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.nunota eq s[SeparacaoSessoesTable.nunota]) }
             .count().toInt()
         val criados = ArrayList<UUID>()
+        // V87 — palete aberto pela etiqueta do rolo: recebe o primeiro grupo (os demais, se houver, viram paletes novos).
+        var abertoId: UUID? = if (userId == null) null else RecebimentoPaletesTable.selectAll()
+            .where {
+                (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sessaoId) and
+                    (RecebimentoPaletesTable.aberto eq true) and (RecebimentoPaletesTable.canceladoEm.isNull()) and (RecebimentoPaletesTable.criadoPorUser eq userId)
+            }.firstOrNull()?.get(RecebimentoPaletesTable.id)
         for (g in grupos) {
-            val numero = TransactionManager.current().exec("select nextval('app.palete_numero_seq')") { rs -> rs.next(); rs.getLong(1) }!!
-            val id = UUID.randomUUID()
-            seq++
-            RecebimentoPaletesTable.insert {
+            val reaproveita = abertoId
+            abertoId = null
+            val id = reaproveita ?: UUID.randomUUID()
+            if (reaproveita != null) {
+                RecebimentoPaletesTable.update({ (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.id eq reaproveita) }) {
+                    it[aberto] = false
+                    it[tipo] = if (g.size == 1) "NORMAL" else "MISTO"
+                    it[impresso] = true
+                }
+            }
+            val numero = if (reaproveita != null) 0L else TransactionManager.current().exec("select nextval('app.palete_numero_seq')") { rs -> rs.next(); rs.getLong(1) }!!
+            if (reaproveita == null) seq++
+            if (reaproveita == null) RecebimentoPaletesTable.insert {
                 it[RecebimentoPaletesTable.id] = id
                 it[RecebimentoPaletesTable.tenantId] = tenantId
                 it[RecebimentoPaletesTable.sessaoId] = sessaoId
@@ -528,6 +572,85 @@ object Paletes {
         paletesDto(tenantId, { it[RecebimentoPaletesTable.id] == paleteId }, todos).single()
     }
 
+    // ─── V87: rolo de etiquetas e palete aberto pela etiqueta ───────────────────────────────────────────
+
+    /** Imprime um rolo: reserva [qtd] códigos da sequência dos paletes (só o código; o conteúdo vem ao usar). */
+    fun gerarRolo(tenantId: UUID, qtd: Int, nome: String): List<EtiquetaRoloDto> = TenantTx.run(tenantId) {
+        if (qtd !in 1..500) throw PaleteException("Quantidade de etiquetas entre 1 e 500.")
+        (1..qtd).map {
+            val numero = TransactionManager.current().exec("select nextval('app.palete_numero_seq')") { rs -> rs.next(); rs.getLong(1) }!!
+            PaleteEtiquetasTable.insert {
+                it[PaleteEtiquetasTable.tenantId] = tenantId
+                it[PaleteEtiquetasTable.numero] = numero
+                it[PaleteEtiquetasTable.uma] = uma(numero)
+                it[impressoEm] = Instant.now()
+                it[impressoPor] = nome
+            }
+            EtiquetaRoloDto(numero, uma(numero))
+        }
+    }
+
+    /** O código lido é de etiqueta de palete (P + 7 dígitos)? */
+    fun ehEtiqueta(codigo: String): Boolean = Regex("^P\\d{7}$").matches(codigo.trim().uppercase())
+
+    /**
+     * Bipou uma etiqueta do rolo na conferência: fecha o palete aberto do conferente com o que ele leu sem palete e
+     * abre um novo com esta etiqueta. Etiqueta do palete já aberto = nada muda. Etiqueta usada em outro palete ou
+     * que não é do rolo = recusa.
+     */
+    fun abrirPorEtiqueta(tenantId: UUID, sessaoId: UUID, codigo: String, nome: String, userId: UUID): ResumoPaletesDto {
+        val u = codigo.trim().uppercase()
+        TenantTx.run(tenantId) {
+            val s = sessao(tenantId, sessaoId)
+            val et = PaleteEtiquetasTable.selectAll().where { (PaleteEtiquetasTable.tenantId eq tenantId) and (PaleteEtiquetasTable.uma eq u) }.singleOrNull()
+                ?: throw PaleteException("Etiqueta $u não é do rolo de etiquetas de palete.")
+            val jaAberto = RecebimentoPaletesTable.selectAll()
+                .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.uma eq u) and (RecebimentoPaletesTable.canceladoEm.isNull()) }
+                .singleOrNull()
+            if (jaAberto != null) {
+                if (jaAberto[RecebimentoPaletesTable.aberto] && jaAberto[RecebimentoPaletesTable.sessaoId] == sessaoId) return@run
+                throw PaleteException("A etiqueta $u já está em outro palete. Use uma nova do rolo.", HttpStatusCode.Conflict)
+            }
+            if (et[PaleteEtiquetasTable.usadoEm] != null) throw PaleteException("A etiqueta $u já foi usada. Use uma nova do rolo.", HttpStatusCode.Conflict)
+        }
+        // Fecha o palete aberto (se houver leitura sem palete deste conferente) — fora da transação acima.
+        val pend = TenantTx.run(tenantId) { pendentesDe(tenantId, sessaoId, userId) }
+        if (pend.isNotEmpty()) fechar(tenantId, sessaoId, FecharPaleteRequest(umPorProduto = !permitirMisto(tenantId) && pend.size > 1), nome, userId)
+        TenantTx.run(tenantId) {
+            // Palete aberto e vazio deste conferente (bipou duas etiquetas seguidas): solta a etiqueta anterior.
+            RecebimentoPaletesTable.selectAll()
+                .where {
+                    (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sessaoId) and
+                        (RecebimentoPaletesTable.aberto eq true) and (RecebimentoPaletesTable.criadoPorUser eq userId)
+                }.forEach { v ->
+                    RecebimentoPaletesTable.deleteWhere { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.id eq v[RecebimentoPaletesTable.id]) }
+                    PaleteEtiquetasTable.update({ (PaleteEtiquetasTable.tenantId eq tenantId) and (PaleteEtiquetasTable.uma eq v[RecebimentoPaletesTable.uma]) }) { it[usadoEm] = null }
+                }
+            val s = sessao(tenantId, sessaoId)
+            val numero = u.substring(1).toLong()
+            val seq = RecebimentoPaletesTable.selectAll()
+                .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.nunota eq s[SeparacaoSessoesTable.nunota]) }
+                .count().toInt() + 1
+            RecebimentoPaletesTable.insert {
+                it[RecebimentoPaletesTable.id] = UUID.randomUUID()
+                it[RecebimentoPaletesTable.tenantId] = tenantId
+                it[RecebimentoPaletesTable.sessaoId] = sessaoId
+                it[RecebimentoPaletesTable.nunota] = s[SeparacaoSessoesTable.nunota]
+                it[RecebimentoPaletesTable.numero] = numero
+                it[RecebimentoPaletesTable.uma] = u
+                it[RecebimentoPaletesTable.seq] = seq
+                it[tipo] = "NORMAL"
+                it[impresso] = true
+                it[criadoPorNome] = nome
+                it[criadoPorUser] = userId
+                it[criadoEm] = Instant.now()
+                it[aberto] = true
+            }
+            PaleteEtiquetasTable.update({ (PaleteEtiquetasTable.tenantId eq tenantId) and (PaleteEtiquetasTable.uma eq u) }) { it[usadoEm] = Instant.now() }
+        }
+        return resumo(tenantId, sessaoId, userId)
+    }
+
     /** Código da etiqueta (UMA): "P" + 7 dígitos. */
     internal fun uma(numero: Long): String = "P" + numero.toString().padStart(7, '0')
 
@@ -584,6 +707,22 @@ fun Route.paletesRoutes() {
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "sessão inválida"))
             try { call.respond(Paletes.resumo(claims.tenantId, sessaoId, claims.userId)) } catch (e: Exception) { call.paleteErro(e) }
         }
+        post("/rolo") {
+            val claims = call.exigirAuth() ?: return@post
+            try {
+                val r = call.receive<RoloRequest>()
+                call.respond(Paletes.gerarRolo(claims.tenantId, r.quantidade, nome(claims)))
+            } catch (e: Exception) { call.paleteErro(e) }
+        }
+        post("/sessao/{sessaoId}/etiqueta") {
+            val claims = call.exigirAuth() ?: return@post
+            val sessaoId = runCatching { UUID.fromString(call.parameters["sessaoId"]) }.getOrNull()
+                ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "sessão inválida"))
+            try {
+                val r = call.receive<EtiquetaPaleteRequest>()
+                call.respond(Paletes.abrirPorEtiqueta(claims.tenantId, sessaoId, r.uma, nome(claims), claims.userId))
+            } catch (e: Exception) { call.paleteErro(e) }
+        }
         post("/sessao/{sessaoId}/fechar") {
             val claims = call.exigirAuth() ?: return@post
             val sessaoId = runCatching { UUID.fromString(call.parameters["sessaoId"]) }.getOrNull()
@@ -604,7 +743,14 @@ fun Route.paletesRoutes() {
         put("/{id}/lotes") {
             val claims = call.exigirAuth() ?: return@put
             val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrNull() ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "palete inválido"))
-            try { call.respond(Paletes.definirLotes(claims.tenantId, id, call.receive())) } catch (e: Exception) { call.paleteErro(e) }
+            try {
+                val r = Paletes.definirLotes(claims.tenantId, id, call.receive())
+                call.respond(r)
+                // 30/11/2026: último lote da compra com contagem encerrada → envia ao Sankhya sozinho.
+                TenantRepository.buscarPorId(claims.tenantId)?.slug?.let { slug ->
+                    wms.backend.recebimentodoca.RecebimentoContagem.tentarEmSegundoPlano(slug, claims.tenantId, r.nunota.toLong())
+                }
+            } catch (e: Exception) { call.paleteErro(e) }
         }
         put("/{id}/avaria") {
             val claims = call.exigirAuth() ?: return@put

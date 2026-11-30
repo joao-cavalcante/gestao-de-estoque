@@ -1,3 +1,4 @@
+import { RoloEtiquetasBotaoComponent } from '../etiqueta-palete/rolo/rolo-etiquetas-botao.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -42,7 +43,7 @@ const ORDEM: Record<SituacaoRecebimento, number> = {
 @Component({
   selector: 'app-entrada-lista',
   standalone: true,
-  imports: [FormsModule, RouterLink, OqIconComponent, OqSkeletonComponent],
+  imports: [FormsModule, RouterLink, OqIconComponent, OqSkeletonComponent, RoloEtiquetasBotaoComponent],
   templateUrl: './entrada-lista.component.html',
   styleUrl: './entrada.scss',
 })

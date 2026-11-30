@@ -58,6 +58,9 @@ export interface FinalizarResultado {
   /** true = o corte deixou a conferência em TGFCON2.STATUS='C' (aguardando liberação). */
   aguardandoCorte: boolean;
   nuconf: number | null;
+  /** 30/11/2026 — compra: contagem encerrada, aguardando o lote dos paletes (envio automático ao Sankhya). */
+  aguardandoLote?: boolean;
+  mensagem?: string | null;
 }
 
 /** Conferência por etapa (V29). tipoSeparacao: 1 Secos | 2 Resfriados | 3 Congelados. */

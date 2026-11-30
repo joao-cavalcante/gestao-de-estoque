@@ -120,6 +120,9 @@ export interface Doca {
   exigeValidade?: boolean;
   exigeFabricacao?: boolean;
   conferenciaConcluida?: boolean;
+  contagemEncerrada?: boolean;
+  enviadoAoSankhya?: boolean;
+  envioErro?: string | null;
 }
 
 export interface LinhaLote {
@@ -136,6 +139,11 @@ export class RecebimentoDocaService {
 
   doca(nunota: number): Observable<Doca> {
     return this.http.get<Doca>(`/api/recebimento/doca/${nunota}`);
+  }
+
+  /** Envia ao Sankhya a compra com a contagem encerrada (normalmente automático ao completar o lote). */
+  enviarAoSankhya(nunota: number): Observable<{ ok: boolean }> {
+    return this.http.post<{ ok: boolean }>(`/api/recebimento/doca/${nunota}/enviar`, {});
   }
 
   registrarChegada(nunota: number, c: Partial<Chegada>): Observable<Chegada> {

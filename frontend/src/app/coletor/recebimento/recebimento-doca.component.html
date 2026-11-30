@@ -79,6 +79,13 @@
             </section>
           }
 
+          @if (d.contagemEncerrada && !d.enviadoAoSankhya) {
+            <section class="rd-bloco">
+              <p class="rd-alerta">Contagem encerrada · @if (d.paletesLotePendente) { complete o lote de {{ d.paletesLotePendente }} palete(s) — o envio ao Sankhya é automático } @else { enviando ao Sankhya… }</p>
+              @if (d.envioErro) { <p class="rd-linha rd-linha--alerta">Último envio falhou: {{ d.envioErro }}</p> }
+            </section>
+          }
+
           <section class="rd-bloco">
             <div class="rd-bloco__topo">
               <span class="rd-rotulo">Chegada do caminhão</span>
@@ -337,7 +344,11 @@
         @if (doca()?.decisao?.recusaHabilitada) {
           <button type="button" class="cl-botao cl-botao--contorno" (click)="abrirRecusa()">Recusar carga</button>
         }
-        @if (doca()?.conferenciaConcluida) {
+        @if (doca()?.contagemEncerrada && !doca()?.enviadoAoSankhya) {
+          <button type="button" class="cl-botao rd-principal" [disabled]="ocupado() || (doca()?.paletesLotePendente ?? 0) > 0" (click)="enviarAoSankhya()">
+            @if (ocupado()) { <oq-spinner [size]="16" /> } Enviar ao Sankhya
+          </button>
+        } @else if (doca()?.conferenciaConcluida || doca()?.enviadoAoSankhya) {
           <button type="button" class="cl-botao rd-principal" disabled>Conferência finalizada</button>
         } @else {
           <button type="button" class="cl-botao rd-principal" (click)="conferir()">Conferir paletes</button>

@@ -32,7 +32,7 @@ import { OqSkeletonComponent } from '../shared/oq-skeleton/oq-skeleton.component
 import { OqConferidosChecklistComponent } from '../reconferencia/oq-conferidos-checklist.component';
 import { ReconferenciaDetalhe, ReconferenciaService } from '../reconferencia/reconferencia.service';
 import { ActionFeedbackService } from '../shared/action-feedback/action-feedback.service';
-import { PaleteItem, PaletesService, ResumoPaletes, qtdPalete } from '../paletes/paletes.service';
+import { PaleteItem, PaletesService, ResumoPaletes, ehEtiquetaPalete, qtdPalete } from '../paletes/paletes.service';
 import { OqFeedbackFlashDirective } from '../shared/action-feedback/oq-feedback-flash.directive';
 
 /**
@@ -314,8 +314,10 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
 
   paleteAberto(): string | null {
     const p = this.resumoPaletes()?.pendentes ?? [];
-    if (p.length === 0) return null;
-    return p.length === 1 ? qtdPalete(p[0]) : `${p.length} produtos`;
+    const uma = this.resumoPaletes()?.paleteAberto;
+    const conteudo = p.length === 0 ? null : p.length === 1 ? qtdPalete(p[0]) : `${p.length} produtos`;
+    if (uma) return conteudo ? `${uma} · ${conteudo}` : uma;
+    return conteudo;
   }
 
   private agendarResumoPaletes(): void {
@@ -336,7 +338,8 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
       next: (criados) => {
         this.fechandoPalete.set(false);
         this.feedback.trigger('ETAPA_CONCLUIDA');
-        this.imprimirPaletes(criados.map((p) => p.id));
+        // Palete da etiqueta do rolo já está etiquetado: só imprime os que nasceram agora.
+        this.imprimirPaletes(criados.filter((p) => !p.impresso).map((p) => p.id));
         this.agendarResumoPaletes();
       },
       error: (e) => {
@@ -361,7 +364,7 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
     const pend = this.resumoPaletes()?.pendentes ?? [];
     if (pend.length === 0) return;
     this.paletesService.fechar(this.sessaoIdAtual, [], true).subscribe({
-      next: (criados) => this.imprimirPaletes(criados.map((p) => p.id)),
+      next: (criados) => this.imprimirPaletes(criados.filter((p) => !p.impresso).map((p) => p.id)),
       error: () => undefined,
     });
   }
@@ -1348,6 +1351,22 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
 
   /** Só mostra o erro no painel de última leitura — não é um item conferido de verdade, não entra na lista de CONFERIDOS. */
   onNaoEncontrado(codigo: string): void {
+    // 30/11/2026 — etiqueta do rolo de palete: fecha o palete anterior e abre este (sem botão).
+    if (this.ehCompra() && this.sessaoIdAtual && ehEtiquetaPalete(codigo)) {
+      const sid = this.sessaoIdAtual;
+      this.paletesService.abrirEtiqueta(sid, codigo).subscribe({
+        next: (r) => {
+          this.resumoPaletes.set(r);
+          this.feedback.trigger('ETAPA_CONCLUIDA');
+          this.lastScan.set({ seq: 0, code: codigo.toUpperCase(), name: `Palete ${codigo.toUpperCase()} aberto — bipe os produtos`, control: '—', expected: 0, scanned: 0, status: 'ok' });
+        },
+        error: (e) => {
+          this.feedback.trigger('OPERACAO_NAO_PERMITIDA');
+          this.lastScan.set({ seq: 0, code: codigo, name: e?.error?.erro ?? 'Etiqueta de palete recusada', control: '—', expected: 0, scanned: 0, status: 'critical', divergenceReason: 'ETIQUETA DE PALETE' });
+        },
+      });
+      return;
+    }
     this.lastScan.set({
       seq: 0,
       code: codigo,
@@ -1667,6 +1686,23 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
 
   private executarFinalizacao(semCorte = false): void {
     if (!this.sessaoIdAtual || this.finalizando()) return;
+    // 30/11/2026 — compra: fecha o que ficou sem palete ANTES de finalizar (a Torre precisa dos paletes para decidir se
+    // envia ao Sankhya agora ou encerra a contagem aguardando o lote).
+    const pend = this.resumoPaletes()?.pendentes ?? [];
+    if (this.ehCompra() && (pend.length > 0 || this.resumoPaletes()?.paleteAberto) && !this.paletesFechadosParaFinalizar) {
+      this.paletesFechadosParaFinalizar = true;
+      this.paletesService.fechar(this.sessaoIdAtual, [], true).subscribe({
+        next: (criados) => {
+          this.imprimirPaletes(criados.filter((p) => !p.impresso).map((p) => p.id));
+          this.executarFinalizacao(semCorte);
+        },
+        error: (e) => {
+          this.paletesFechadosParaFinalizar = false;
+          this.feedback.trigger('ERRO', { mensagem: e?.error?.erro ?? 'Não foi possível fechar os paletes.' });
+        },
+      });
+      return;
+    }
     this.finalizando.set(true);
     this.feedback.trigger('ENVIANDO_SANKHYA');
     this.operacaoEmCurso = { tipo: 'finalizar' };
@@ -1684,10 +1720,19 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
     });
   }
 
+  private paletesFechadosParaFinalizar = false;
+
   private aoFinalizar(res: Omit<FinalizarResultado, 'aguardandoCorte'> & { aguardandoCorte: boolean | null }): void {
     this.encerrarLockLocal();
     this.encerrarOperacao();
     this.mostrarModalDivergencia.set(false);
+    this.paletesFechadosParaFinalizar = false;
+    // 30/11/2026 — compra: contagem encerrada, o lote é na doca e o envio ao Sankhya é automático.
+    if (res.aguardandoLote) {
+      this.feedback.trigger('FINALIZACAO', { mensagem: res.mensagem ?? 'Contagem encerrada. Complete o lote dos paletes na doca.' });
+      this.router.navigate([this.rotaVolta]);
+      return;
+    }
     this.aposFinalizacao(res);
   }
 

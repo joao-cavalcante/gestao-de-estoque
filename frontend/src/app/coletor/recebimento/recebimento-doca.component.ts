@@ -253,6 +253,23 @@ export class RecebimentoDocaComponent implements OnInit {
     });
   }
 
+  enviarAoSankhya(): void {
+    this.ocupado.set(true);
+    this.api.enviarAoSankhya(this.nunota).subscribe({
+      next: () => {
+        this.ocupado.set(false);
+        this.feedback.trigger('SUCESSO_SANKHYA');
+        this.aviso.set({ tom: 'ok', titulo: 'Conferência enviada ao Sankhya', mensagem: 'A compra está na mesa para aprovar.' });
+        this.carregar();
+      },
+      error: (e) => {
+        this.ocupado.set(false);
+        this.aviso.set({ tom: 'erro', titulo: 'Não enviou ao Sankhya', mensagem: erro(e) });
+        this.carregar();
+      },
+    });
+  }
+
   comprovante(): void {
     window.open(`/recebimento/comprovante/${this.nunota}`, '_blank');
   }

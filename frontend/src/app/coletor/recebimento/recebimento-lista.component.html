@@ -24,6 +24,7 @@
   <div class="cl-fila-topo"><span class="cl-fila-topo__total"><b>{{ lista()?.length ?? 0 }}</b> compras na doca</span></div>
 
   <main class="cl-corpo">
+    <div class="rl-rolo"><oq-rolo-etiquetas /></div>
     @if (lista() === null && carregando()) {
       <div class="cl-vazio"><oq-spinner [size]="18" /> Carregando…</div>
     } @else if (erro() && lista() === null) {

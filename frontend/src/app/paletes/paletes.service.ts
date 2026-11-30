@@ -43,12 +43,34 @@ export interface ResumoPaletes {
   /** Lido e ainda sem palete, por produto. */
   pendentes: PaleteItem[];
   paletes: Palete[];
+  /** 30/11/2026 — palete aberto pela etiqueta do rolo (código), para este conferente. */
+  paleteAberto?: string | null;
+}
+
+export interface EtiquetaRolo {
+  numero: number;
+  uma: string;
+}
+
+/** Código de etiqueta de palete do rolo: "P" + 7 dígitos. */
+export function ehEtiquetaPalete(codigo: string): boolean {
+  return /^P\d{7}$/i.test((codigo ?? '').trim());
 }
 
 @Injectable({ providedIn: 'root' })
 export class PaletesService {
   private readonly http = inject(HttpClient);
   private readonly base = '/api/paletes';
+
+  /** Rolo de etiquetas (só o código): reserva [quantidade] códigos para imprimir. */
+  gerarRolo(quantidade: number): Observable<EtiquetaRolo[]> {
+    return this.http.post<EtiquetaRolo[]>('/api/paletes/rolo', { quantidade });
+  }
+
+  /** Bipou uma etiqueta do rolo na conferência: fecha o palete anterior e abre este. */
+  abrirEtiqueta(sessaoId: string, uma: string): Observable<ResumoPaletes> {
+    return this.http.post<ResumoPaletes>(`/api/paletes/sessao/${sessaoId}/etiqueta`, { uma: uma.trim().toUpperCase() });
+  }
 
   resumo(sessaoId: string): Observable<ResumoPaletes> {
     return this.http.get<ResumoPaletes>(`${this.base}/sessao/${sessaoId}`);

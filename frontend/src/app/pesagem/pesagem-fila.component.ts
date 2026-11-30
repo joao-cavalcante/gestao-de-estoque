@@ -1,3 +1,4 @@
+import { RoloEtiquetasBotaoComponent } from '../etiqueta-palete/rolo/rolo-etiquetas-botao.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ const LS_TARA = 'wms_pesagem_tara';
 @Component({
   selector: 'app-pesagem-fila',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, OqIconComponent, OqSpinnerComponent],
+  imports: [FormsModule, DecimalPipe, OqIconComponent, OqSpinnerComponent, RoloEtiquetasBotaoComponent],
   templateUrl: './pesagem-fila.component.html',
   styleUrl: './pesagem-fila.component.scss',
 })

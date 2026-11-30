@@ -106,6 +106,9 @@ data class FinalizarResultadoDto(
     /** true = ConferenciaSP.cortar deixou a conferência em TGFCON2.STATUS='C' (aguardando liberação de corte). */
     val aguardandoCorte: Boolean = false,
     val nuconf: Int? = null,
+    /** 30/11/2026 — compra: contagem encerrada, aguardando o lote dos paletes (o envio ao Sankhya é automático). */
+    val aguardandoLote: Boolean = false,
+    val mensagem: String? = null,
 )
 
 // ─── Conferência por etapa (V29) ────────────────────────────────────────────

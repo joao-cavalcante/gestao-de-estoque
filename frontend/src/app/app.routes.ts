@@ -1,3 +1,4 @@
+import { EtiquetaRoloComponent } from './etiqueta-palete/rolo/etiqueta-rolo.component';
 import type { Routes } from '@angular/router';
 import { MasterLoginComponent } from './master/master-login/master-login.component';
 import { MasterTenantsComponent } from './master/master-tenants/master-tenants.component';
@@ -103,6 +104,8 @@ export const routes: Routes = [
   // Paletes do recebimento (27/11/2026): etiqueta do palete (LPN) — fechados agora (?ids=) ou reimpressão da compra.
   { path: 'etiquetas-palete', component: EtiquetaPaleteComponent, canActivate: [authGuard] },
   { path: 'etiquetas-palete/compra/:nunota', component: EtiquetaPaleteComponent, canActivate: [authGuard] },
+  // Rolo de etiquetas de palete (30/11/2026): só o código, impresso de antemão.
+  { path: 'etiquetas-palete/rolo', component: EtiquetaRoloComponent, canActivate: [authGuard] },
   // 25/11/2026: Tipos de Operação entrou na tela Conferência (organizada pela configuração de conferência).
   { path: 'tipos-operacao', redirectTo: 'config-conferencia', pathMatch: 'full' },
   { path: 'usuarios', component: UsuarioListComponent, canActivate: [adminGuard] },

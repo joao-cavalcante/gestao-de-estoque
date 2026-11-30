@@ -397,6 +397,17 @@ fun Route.separacaoRoutes() {
                 }
                 if (motivo != null) return@post call.respond(HttpStatusCode.Conflict, mapOf("codigo" to "OUTROS_CONFERENTES", "erro" to motivo))
             }
+            // 30/11/2026 — compra com lote: "Finalizar" encerra a CONTAGEM; o envio ao Sankhya sai sozinho quando o lote
+            // dos paletes ficar completo (Tempo 2 na doca). Sem produto com lote, segue direto como sempre.
+            if (sessaoFin != null && wms.backend.separacao.LoteCompra.ehCompra(tenantId, sessaoFin.nunota)) {
+                val pend = wms.backend.recebimentodoca.RecebimentoContagem.pendencia(slug, tenantId, sessaoId, sessaoFin.nunota)
+                if (pend != null) {
+                    val quem = sessaoFin.operadorId?.let { runCatching { UUID.fromString(it) }.getOrNull() } ?: claims.userId.takeIf { claims.perfil != "ESTACAO" }
+                    wms.backend.recebimentodoca.RecebimentoContagem.encerrar(tenantId, sessaoId, sessaoFin.nunota, quem)
+                    return@post call.respond(FinalizarResultadoDto(ok = true, aguardandoLote = true,
+                        mensagem = "Contagem encerrada. Complete o lote dos paletes na doca — o envio ao Sankhya é automático. ($pend)"))
+                }
+            }
             try {
                 // Quem finalizou: operador do crachá (estação) ou o próprio login.
                 val finalizador = SeparacaoRepository.buscarSessao(tenantId, sessaoId)?.operadorId
@@ -856,6 +867,13 @@ fun Route.separacaoRoutes() {
                 ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "cabeçalho X-Lock-Token é obrigatório"))
             val sessao = SeparacaoRepository.buscarSessao(tenantId, sessaoId)
                 ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("erro" to "sessão não encontrada"))
+            // 30/11/2026 — contagem da compra encerrada, aguardando lote: a conferência não reabre para leitura.
+            if (wms.backend.recebimentodoca.RecebimentoContagem.encerradaSemEnvio(tenantId, sessaoId)) {
+                return@post call.respond(
+                    HttpStatusCode.Conflict,
+                    mapOf("codigo" to "CONTAGEM_ENCERRADA", "erro" to "A contagem desta compra já foi encerrada. Complete o lote dos paletes na doca (Recebimento); o envio ao Sankhya é automático."),
+                )
+            }
             // Sessão concluída/cancelada não tem mais o que travar — antes o "Tentar novamente" criava lock órfão nela.
             if (sessao.status != SeparacaoStatus.PRONTA) {
                 return@post call.respond(

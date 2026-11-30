@@ -151,6 +151,10 @@ data class DocaDto(
     val exigeFabricacao: Boolean = false,
     /** A conferência da compra já foi finalizada — a doca não reabre (reabrir criava sessões com erro, 30/11/2026). */
     val conferenciaConcluida: Boolean = false,
+    /** 30/11/2026 — contagem encerrada aguardando lote; envio automático ao Sankhya (erro do último envio, se houver). */
+    val contagemEncerrada: Boolean = false,
+    val enviadoAoSankhya: Boolean = false,
+    val envioErro: String? = null,
 )
 
 object RecebimentoFotosTable : Table("app.recebimento_fotos") {
@@ -517,6 +521,8 @@ object RecebimentoDoca {
             caixasEstimadas = estimativa, fonte = sk.fonte, decisao = RecebimentoFiscal.decisao(claims.tenantId, nunota)).let { d ->
             val sid = wms.backend.separacao.LoteCompra.sessaoDaCompra(claims.tenantId, nunota.toLong())
             val concluida = sid?.let { wms.backend.separacao.SeparacaoRepository.buscarSessao(claims.tenantId, it)?.status } == wms.backend.separacao.SeparacaoStatus.CONCLUIDA
+            val cont = sid?.let { RecebimentoContagem.estado(claims.tenantId, it) }
+            val d = d.copy(contagemEncerrada = cont != null, enviadoAoSankhya = cont?.enviadoEm != null || concluida, envioErro = cont?.envioErro)
             val comLote = sid?.let { runCatching { wms.backend.separacao.LoteCompra.produtosComLote(claims.tenantId, it) }.getOrNull() }.orEmpty()
             if (comLote.isEmpty()) d.copy(conferenciaConcluida = concluida) else {
                 val ex = wms.backend.separacao.LoteCompra.exigencias(slug)
@@ -579,6 +585,13 @@ fun Route.recebimentoDocaRoutes() {
             val nunota = call.parameters["nunota"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "nº único inválido"))
             val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug ?: return@post call.respond(HttpStatusCode.NotFound)
             try { call.respond(RecebimentoFiscal.recusar(slug, claims.tenantId, nunota, call.receive(), nome(claims))) } catch (e: Exception) { call.docaErro(e) }
+        }
+        post("/enviar") {
+            val claims = call.exigirAuth() ?: return@post
+            val nunota = call.parameters["nunota"]?.toIntOrNull() ?: return@post call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "nº único inválido"))
+            val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug ?: return@post call.respond(HttpStatusCode.NotFound)
+            val erro = RecebimentoContagem.enviar(slug, claims.tenantId, nunota.toLong())
+            if (erro == null) call.respond(mapOf("ok" to true)) else call.respond(HttpStatusCode.Conflict, mapOf("erro" to erro))
         }
         post("/fotos") {
             val claims = call.exigirAuth() ?: return@post
