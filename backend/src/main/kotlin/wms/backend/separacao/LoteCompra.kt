@@ -67,6 +67,23 @@ object LoteCompra {
 
     private fun branco(s: String?) = s == null || s.isBlank()
 
+    /**
+     * Sessão de conferência da compra que vale para o recebimento: a que tem paletes (não cancelados); sem palete, a
+     * concluída mais recente; senão a mais recente. Reabrir a conferência pela doca cria sessões novas (com erro) —
+     * "a mais recente" apontava para uma sem palete (73714, 30/11/2026).
+     */
+    fun sessaoDaCompra(tenantId: UUID, nunota: Long): UUID? = TenantTx.run(tenantId) {
+        RecebimentoPaletesTable.selectAll()
+            .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.nunota eq nunota.toInt()) and (RecebimentoPaletesTable.canceladoEm.isNull()) }
+            .orderBy(RecebimentoPaletesTable.criadoEm to org.jetbrains.exposed.sql.SortOrder.DESC)
+            .firstOrNull()?.get(RecebimentoPaletesTable.sessaoId)
+            ?: SeparacaoSessoesTable.selectAll()
+                .where { (SeparacaoSessoesTable.tenantId eq tenantId) and (SeparacaoSessoesTable.nunota eq nunota.toInt()) }
+                .orderBy(SeparacaoSessoesTable.criadoEm to org.jetbrains.exposed.sql.SortOrder.DESC)
+                .toList()
+                .let { ls -> (ls.firstOrNull { it[SeparacaoSessoesTable.status] == SeparacaoStatus.CONCLUIDA } ?: ls.firstOrNull())?.get(SeparacaoSessoesTable.id) }
+    }
+
     /** A CCO desta compra deixa a conferência determinar o lote? (cópia local da TGFCCO). */
     fun cooExplodeLote(tenantId: UUID, nunota: Long): Boolean = runCatching {
         val nucco = TarefasRepository.buscarNuccoLocal(tenantId, nunota) ?: return false
@@ -319,8 +336,7 @@ object LoteCompra {
 
     /** LOTES do RecebimentoSP.aprovar: produto, lote e datas (ISO) de cada lote dos paletes da compra. */
     fun datasParaAprovar(tenantId: UUID, nunota: Long): kotlinx.serialization.json.JsonArray {
-        val sessao = SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota) ?: return buildJsonArray { }
-        val sid = UUID.fromString(sessao.id)
+        val sid = sessaoDaCompra(tenantId, nunota) ?: return buildJsonArray { }
         val linhas = TenantTx.run(tenantId) {
             val ativos = RecebimentoPaletesTable.selectAll()
                 .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sid) and (RecebimentoPaletesTable.canceladoEm.isNull()) }
@@ -347,8 +363,7 @@ object LoteCompra {
      */
     suspend fun datasPendentes(tenantSlug: String, tenantId: UUID, nunota: Long): String? {
         if (!ehCompra(tenantId, nunota)) return null
-        val sessao = SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota) ?: return null
-        val sid = UUID.fromString(sessao.id)
+        val sid = sessaoDaCompra(tenantId, nunota) ?: return null
         val comLote = produtosComLote(tenantId, sid)
         if (comLote.isEmpty()) return null
         val ex = exigencias(tenantSlug)
@@ -398,8 +413,7 @@ object LoteCompra {
      * Falha não desfaz nada: registra e devolve a mensagem.
      */
     suspend fun gravarValidades(tenantSlug: String, tenantId: UUID, nunota: Long): String? {
-        val sessao = SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota) ?: return null
-        val sid = UUID.fromString(sessao.id)
+        val sid = sessaoDaCompra(tenantId, nunota) ?: return null
         val porChave = TenantTx.run(tenantId) {
             val ativos = RecebimentoPaletesTable.selectAll()
                 .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sid) and (RecebimentoPaletesTable.canceladoEm.isNull()) }

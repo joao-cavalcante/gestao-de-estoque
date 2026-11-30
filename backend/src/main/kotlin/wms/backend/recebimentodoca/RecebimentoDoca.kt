@@ -513,8 +513,8 @@ object RecebimentoDoca {
         return DocaDto(nunota, chegada(claims.tenantId, nunota), nota, paletes, volumes, pendentes,
             pedido = if (itens.isEmpty()) null else pedidoNota(itens), logistica = logistica(claims.tenantId, itens), fotos = fotos(claims.tenantId, nunota),
             caixasEstimadas = estimativa, fonte = sk.fonte, decisao = RecebimentoFiscal.decisao(claims.tenantId, nunota)).let { d ->
-            val sessao = wms.backend.separacao.SeparacaoRepository.buscarSessaoMaisRecentePorNota(claims.tenantId, nunota.toLong())
-            val comLote = sessao?.let { runCatching { wms.backend.separacao.LoteCompra.produtosComLote(claims.tenantId, UUID.fromString(it.id)) }.getOrNull() }.orEmpty()
+            val sid = wms.backend.separacao.LoteCompra.sessaoDaCompra(claims.tenantId, nunota.toLong())
+            val comLote = sid?.let { runCatching { wms.backend.separacao.LoteCompra.produtosComLote(claims.tenantId, it) }.getOrNull() }.orEmpty()
             if (comLote.isEmpty()) d else {
                 val ex = wms.backend.separacao.LoteCompra.exigencias(slug)
                 d.copy(produtosComLote = comLote.sorted(), exigeValidade = ex.validade, exigeFabricacao = ex.fabricacao)
@@ -524,8 +524,7 @@ object RecebimentoDoca {
 
     /** Caixas (quantidade comercial) e kg lidos por produto na conferência mais recente da compra. */
     private fun contadoPorProduto(tenantId: UUID, nunota: Int): Map<Int, Pair<Double, Double>> {
-        val s = wms.backend.separacao.SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota.toLong()) ?: return emptyMap()
-        val sid = UUID.fromString(s.id)
+        val sid = wms.backend.separacao.LoteCompra.sessaoDaCompra(tenantId, nunota.toLong()) ?: return emptyMap()
         return TenantTx.run(tenantId) {
             wms.backend.separacao.SeparacaoLeiturasTable.selectAll()
                 .where { (wms.backend.separacao.SeparacaoLeiturasTable.tenantId eq tenantId) and (wms.backend.separacao.SeparacaoLeiturasTable.sessaoId eq sid) }
