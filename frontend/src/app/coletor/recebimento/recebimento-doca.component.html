@@ -240,7 +240,7 @@
                       <label class="rd-campo">
                         <span>Validade@if (exigenciasItem().validade) {<b class="rd-obrig" aria-hidden="true">*</b>}</span>
                         <input class="cl-leitura__input" [name]="'val' + i" [ngModel]="l.validadeTexto" (ngModelChange)="l.validadeTexto = mascaraData($event)"
-                          inputmode="numeric" placeholder="DD/MM/AA" maxlength="10" [required]="exigenciasItem().validade" />
+                          inputmode="numeric" placeholder="MM/AA ou DD/MM/AA" maxlength="10" [required]="exigenciasItem().validade" />
                       </label>
                       <label class="rd-campo">
                         <span>Fabricação@if (exigenciasItem().fabricacao) {<b class="rd-obrig" aria-hidden="true">*</b>}</span>

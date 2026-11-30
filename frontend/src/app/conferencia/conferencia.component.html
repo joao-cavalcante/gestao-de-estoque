@@ -310,6 +310,17 @@
   }
   }
 
+  <!-- 30/11/2026: itens desta compra na balança — o conferente vê quando pesar (sem refresh). -->
+  @if (naBalancaPendentes().length) {
+    <div class="cf-balanca" role="status">
+      <b>Na balança:</b>
+      @for (i of naBalancaPendentes(); track i.id) {
+        <span>{{ i.codprod }} · {{ i.caixas }} {{ i.unidadeComercial ?? 'CX' }} — aguardando</span>
+      }
+      <small>Finalize depois que pesar.</small>
+    </div>
+  }
+
   <!-- Paletes (27/11/2026): sem palete misto e vários produtos lidos — o operador escolhe o produto do palete -->
   @if (escolhaPalete(); as esc) {
     <div class="oq-modal-backdrop" (click)="escolhaPalete.set(null)">

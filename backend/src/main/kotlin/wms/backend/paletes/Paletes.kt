@@ -572,6 +572,49 @@ object Paletes {
         paletesDto(tenantId, { it[RecebimentoPaletesTable.id] == paleteId }, todos).single()
     }
 
+    /** Palete aberto pela etiqueta para este conferente nesta sessão (id) — a pesagem volta para ele. */
+    fun paleteAbertoDe(tenantId: UUID, sessaoId: UUID, userId: UUID): UUID? = TenantTx.run(tenantId) {
+        RecebimentoPaletesTable.selectAll()
+            .where {
+                (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sessaoId) and
+                    (RecebimentoPaletesTable.aberto eq true) and (RecebimentoPaletesTable.canceladoEm.isNull()) and (RecebimentoPaletesTable.criadoPorUser eq userId)
+            }.firstOrNull()?.get(RecebimentoPaletesTable.id)
+    }
+
+    /**
+     * 30/11/2026 — o peso da balança entra no palete em que o conferente estava quando mandou para a balança (não no
+     * que estiver aberto na hora de pesar). Soma no item do produto se o palete já o tiver.
+     */
+    fun adicionarPesagem(tenantId: UUID, paleteId: UUID, codprod: Int, controle: String, qtd: BigDecimal, caixas: BigDecimal?): Unit = TenantTx.run(tenantId) {
+        val p = RecebimentoPaletesTable.selectAll()
+            .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.id eq paleteId) }.singleOrNull()
+            ?: throw PaleteException("Palete da pesagem não encontrado.", HttpStatusCode.NotFound)
+        val ctl = c(controle)
+        val existente = RecebimentoPaleteItensTable.selectAll()
+            .where { (RecebimentoPaleteItensTable.tenantId eq tenantId) and (RecebimentoPaleteItensTable.paleteId eq paleteId) and (RecebimentoPaleteItensTable.codprod eq codprod) }
+            .firstOrNull { c(it[RecebimentoPaleteItensTable.controle]) == ctl }
+        if (existente != null) {
+            RecebimentoPaleteItensTable.update({ (RecebimentoPaleteItensTable.tenantId eq tenantId) and (RecebimentoPaleteItensTable.id eq existente[RecebimentoPaleteItensTable.id]) }) {
+                it[RecebimentoPaleteItensTable.qtd] = existente[RecebimentoPaleteItensTable.qtd] + qtd
+                if (caixas != null) it[qtdComercial] = (existente[qtdComercial] ?: BigDecimal.ZERO) + caixas
+            }
+        } else {
+            val m = metas(tenantId, p[RecebimentoPaletesTable.sessaoId])[codprod to ctl]
+            RecebimentoPaleteItensTable.insert {
+                it[RecebimentoPaleteItensTable.id] = UUID.randomUUID()
+                it[RecebimentoPaleteItensTable.tenantId] = tenantId
+                it[RecebimentoPaleteItensTable.paleteId] = paleteId
+                it[RecebimentoPaleteItensTable.codprod] = codprod
+                it[RecebimentoPaleteItensTable.controle] = ctl
+                it[descricao] = m?.descricao
+                it[RecebimentoPaleteItensTable.qtd] = qtd
+                it[unidade] = m?.unidade
+                it[qtdComercial] = caixas
+                it[unidadeComercial] = m?.unidadeComercial ?: "CX"
+            }
+        }
+    }
+
     // ─── V87: rolo de etiquetas e palete aberto pela etiqueta ───────────────────────────────────────────
 
     /** Imprime um rolo: reserva [qtd] códigos da sequência dos paletes (só o código; o conteúdo vem ao usar). */

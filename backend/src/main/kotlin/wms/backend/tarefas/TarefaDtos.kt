@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 /** Resposta de GET /api/tarefas — lida EXCLUSIVAMENTE da base local, nunca do Sankhya. */
 @Serializable
 data class TarefaApiDto(
+    /** 30/11/2026 — compra: "NA_BALANCA" (item na fila de pesagem) | "AGUARDANDO_LOTE" (contagem encerrada, lote na doca). */
+    val etapaRecebimento: String? = null,
     val nunota: Long,
     val tipo: String,
     val statusOperacional: String,

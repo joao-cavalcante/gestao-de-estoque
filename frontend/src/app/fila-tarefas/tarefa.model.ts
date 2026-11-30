@@ -64,6 +64,8 @@ export interface Tarefa {
   carregamento?: CarregamentoTarefa;
   /** Conferida, CCO pede faturamento e a nota ainda não saiu confirmada (sessão a faturar + último erro). */
   notaPendente?: NotaPendente;
+  /** 30/11/2026 — compra: "NA_BALANCA" (item na fila de pesagem) | "AGUARDANDO_LOTE" (contagem encerrada, lote na doca). */
+  etapaRecebimento?: string | null;
   /** TGFORD.SITUACAO = 'F' — OC fechada no Sankhya: os pedidos dela saem da fila. */
   ordemCargaFechada?: boolean;
   /** Nota fiscal gerada a partir do pedido — número e situação no Sankhya (STATUSNFE). */

@@ -35,7 +35,7 @@ fun Route.tarefasRoutes() {
                 return@get
             }
 
-            call.respond(comAjustePeso(tenantId, comNotaFiscal(tenantId, comNotaPendente(tenantId, comCarregamento(tenantId, comTransporte(slug, tenantId, comOcAtual(tenantId, filtrarPorTop(claims, tenantId, TarefasRepository.listar(tenantId)))))))))
+            call.respond(comEtapaRecebimento(tenantId, comAjustePeso(tenantId, comNotaFiscal(tenantId, comNotaPendente(tenantId, comCarregamento(tenantId, comTransporte(slug, tenantId, comOcAtual(tenantId, filtrarPorTop(claims, tenantId, TarefasRepository.listar(tenantId))))))))))
         }
 
         // Sincronização sob demanda ("forçar sync"): roda o mesmo ciclo do job de
@@ -59,7 +59,7 @@ fun Route.tarefasRoutes() {
             }
             try {
                 TarefaSyncService.sincronizarTenant(slug, tenantId)
-                call.respond(comAjustePeso(tenantId, comNotaFiscal(tenantId, comNotaPendente(tenantId, comCarregamento(tenantId, comTransporte(slug, tenantId, comOcAtual(tenantId, filtrarPorTop(claims, tenantId, TarefasRepository.listar(tenantId)))))))))
+                call.respond(comEtapaRecebimento(tenantId, comAjustePeso(tenantId, comNotaFiscal(tenantId, comNotaPendente(tenantId, comCarregamento(tenantId, comTransporte(slug, tenantId, comOcAtual(tenantId, filtrarPorTop(claims, tenantId, TarefasRepository.listar(tenantId))))))))))
             } catch (e: Exception) {
                 call.respond(
                     HttpStatusCode.BadGateway,
@@ -172,6 +172,13 @@ private fun comNotaFiscal(tenantId: UUID, tarefas: List<TarefaApiDto>): List<Tar
 }
 
 /** Pedido conferido aguardando nota fiscal confirmada (V58) — leitura local; o sync de fundo revalida no Sankhya. */
+/** 30/11/2026 — compra: em que pé está o recebimento (item na balança / contagem encerrada aguardando lote). */
+private fun comEtapaRecebimento(tenantId: UUID, tarefas: List<TarefaApiDto>): List<TarefaApiDto> {
+    val etapas = runCatching { wms.backend.recebimentodoca.RecebimentoContagem.etapasPorNota(tenantId) }.getOrDefault(emptyMap())
+    if (etapas.isEmpty()) return tarefas
+    return tarefas.map { t -> etapas[t.nunota.toInt()]?.let { t.copy(etapaRecebimento = it) } ?: t }
+}
+
 private fun comNotaPendente(tenantId: UUID, tarefas: List<TarefaApiDto>): List<TarefaApiDto> {
     val pendentes = wms.backend.aguardandonota.AguardandoNotaService.pendentesLocal(tenantId)
     if (pendentes.isEmpty()) return tarefas

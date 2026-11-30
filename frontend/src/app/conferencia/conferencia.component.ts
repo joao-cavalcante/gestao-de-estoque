@@ -33,6 +33,7 @@ import { OqConferidosChecklistComponent } from '../reconferencia/oq-conferidos-c
 import { ReconferenciaDetalhe, ReconferenciaService } from '../reconferencia/reconferencia.service';
 import { ActionFeedbackService } from '../shared/action-feedback/action-feedback.service';
 import { PaleteItem, PaletesService, ResumoPaletes, ehEtiquetaPalete, qtdPalete } from '../paletes/paletes.service';
+import { ItemNaBalanca } from '../separacao/separacao.service';
 import { OqFeedbackFlashDirective } from '../shared/action-feedback/oq-feedback-flash.directive';
 
 /**
@@ -322,6 +323,7 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
 
   private agendarResumoPaletes(): void {
     if (!this.ehCompra() || !this.sessaoIdAtual) return;
+    if (!this.timerBalanca && !this.naBalanca().length) this.acompanharBalanca();
     clearTimeout(this.timerPaletes);
     const sid = this.sessaoIdAtual;
     this.timerPaletes = setTimeout(() => {
@@ -937,6 +939,7 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.timerBalanca) clearInterval(this.timerBalanca);
     this.soltarTelaAcesa();
     this.feedback.silenciarDivergencia.set(false);
     this.sessaoSub?.unsubscribe();
@@ -1392,7 +1395,42 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
 
   /** Erro ao confirmar quantidade (ex.: excede o pendente e a CCO do NUCCO não permite — QTDAMAIOR != 'D'). */
   /** V84 — pesável mandado para a fila da balança: só avisa (a leitura entra quando o pesador pesar). */
+  // ─── 30/11/2026: o que esta conferência tem na balança (pendente/pesado) — acompanha sem refresh ───
+  readonly naBalanca = signal<ItemNaBalanca[]>([]);
+  readonly naBalancaPendentes = computed(() => this.naBalanca().filter((i) => i.status !== 'PESADO'));
+  private timerBalanca?: ReturnType<typeof setInterval>;
+
+  private acompanharBalanca(): void {
+    if (!this.ehCompra() || !this.sessaoIdAtual) return;
+    const sid = this.sessaoIdAtual;
+    const ler = () =>
+      this.separacaoService.naBalanca(sid).subscribe({
+        next: (l) => {
+          const antes = new Map(this.naBalanca().map((i) => [i.id, i.status]));
+          const pesados = l.filter((i) => i.status === 'PESADO' && antes.get(i.id) && antes.get(i.id) !== 'PESADO');
+          this.naBalanca.set(l);
+          for (const i of pesados) {
+            const kg = (i.pesoLiquido ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+            this.feedback.trigger('PESAGEM_OK', { toast: true, mensagem: `${i.codprod} pesado: ${kg} kg` });
+          }
+          // Pesou: a leitura entrou na conferência — recarrega os itens e os paletes (libera o Finalizar sem refresh).
+          if (pesados.length) {
+            this.recarregarItens(sid);
+            this.agendarResumoPaletes();
+          }
+          if (!l.some((i) => i.status !== 'PESADO') && this.timerBalanca) {
+            clearInterval(this.timerBalanca);
+            this.timerBalanca = undefined;
+          }
+        },
+        error: () => undefined,
+      });
+    ler();
+    if (!this.timerBalanca) this.timerBalanca = setInterval(ler, 4000);
+  }
+
   onEnviadoBalanca(mensagem: string): void {
+    this.acompanharBalanca();
     this.lastScan.set({
       seq: 0,
       code: '—',

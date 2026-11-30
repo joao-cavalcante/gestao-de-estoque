@@ -82,6 +82,8 @@ export interface TarefaApiDto {
   segundosDesdeSync: number;
   carregamento?: { total: number; carregados: number; sessaoId: string | null } | null;
   notaPendente?: { sessaoId: string; erro?: string | null } | null;
+  /** 30/11/2026 — compra: "NA_BALANCA" | "AGUARDANDO_LOTE". */
+  etapaRecebimento?: string | null;
   ordemCargaFechada?: boolean;
   notaFiscal?: {
     nunota: number;
@@ -218,6 +220,7 @@ function mapearParaTarefa(p: TarefaApiDto): Tarefa {
     entrega: !!p.entrega,
     carregamento: p.carregamento ?? undefined,
     notaPendente: p.notaPendente ? { sessaoId: p.notaPendente.sessaoId, erro: p.notaPendente.erro ?? null } : undefined,
+    etapaRecebimento: p.etapaRecebimento ?? null,
     ordemCargaFechada: !!p.ordemCargaFechada,
     notaFiscal: p.notaFiscal ?? undefined,
     ajustesPeso: p.ajustesPeso?.length

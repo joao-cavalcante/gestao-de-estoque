@@ -83,3 +83,21 @@
 .pf-fila { overflow-y: auto; }
 .pf-pesar > .pf-vazio:only-child { margin: auto; text-align: center; }
 .pf-item { min-height: 92px; align-content: center; }
+
+// 30/11/2026 — mesma organização do pop-up de peso da conferência.
+.pf-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--oq-radius-input); background: color-mix(in srgb, var(--oq-text) 6%, transparent); align-self: flex-start; }
+.pf-tab { padding: 6px 14px; border: 0; border-radius: var(--oq-radius-input); background: transparent; color: var(--oq-text-muted); font: inherit; font-weight: 600; cursor: pointer; }
+.pf-tab--ativa { background: var(--oq-surface); color: var(--oq-text); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+.pf-secao { display: grid; gap: 6px; }
+.pf-secao--grade { grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.pf-peso-linha { display: flex; gap: 8px; align-items: stretch; }
+.pf-peso { flex: 1; font-size: 34px; font-weight: 800; padding: 6px 12px; border: 1px solid var(--oq-border); border-radius: var(--oq-radius-input);
+  background: var(--oq-surface); color: var(--oq-text); font-variant-numeric: tabular-nums; min-width: 0; }
+.pf-campo { display: grid; gap: 4px; }
+.pf-campo select, .pf-campo input { padding: 8px 10px; border: 1px solid var(--oq-border); border-radius: var(--oq-radius-input);
+  background: var(--oq-surface); color: var(--oq-text); font: inherit; font-size: 16px; min-width: 0; }
+.pf-conta { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 12px; border-radius: var(--oq-radius-input);
+  background: color-mix(in srgb, var(--oq-text) 5%, transparent); font-variant-numeric: tabular-nums;
+  span { color: var(--oq-text-muted); } strong { font-size: 22px; } }
+.pf-vivo { color: var(--oq-text-muted); &[data-estavel='S'] { color: #1a7f37; font-weight: 700; } }
+@media (max-width: 900px) { .pf-secao--grade { grid-template-columns: 1fr; } }

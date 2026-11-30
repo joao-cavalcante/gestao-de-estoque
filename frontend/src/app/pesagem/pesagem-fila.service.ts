@@ -45,8 +45,8 @@ export class PesagemFilaService {
     return this.http.post<ItemFila>('/api/pesagem-fila', req);
   }
 
-  pesar(id: string, pesoBruto: number, tara: number, origemPeso: 'BALANCA' | 'MANUAL'): Observable<Pesado> {
-    return this.http.post<Pesado>(`/api/pesagem-fila/${id}/pesar`, { pesoBruto, tara, origemPeso, fecharPalete: true });
+  pesar(id: string, pesoBruto: number, tara: number, origemPeso: 'BALANCA' | 'MANUAL', codUma: number | null = null, qtdUma: number | null = null): Observable<Pesado> {
+    return this.http.post<Pesado>(`/api/pesagem-fila/${id}/pesar`, { pesoBruto, tara, origemPeso, fecharPalete: true, codUma, qtdUma });
   }
 
   cancelar(id: string): Observable<void> {

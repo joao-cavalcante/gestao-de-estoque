@@ -37,6 +37,17 @@ export interface ToleranciaProdutoItem {
   semLimiteAbaixo?: boolean;
 }
 
+export interface ItemNaBalanca {
+  id: string;
+  codprod: number;
+  descricao: string | null;
+  caixas: number;
+  unidadeComercial: string | null;
+  status: 'PENDENTE' | 'PESANDO' | 'PESADO';
+  pesoLiquido: number | null;
+  pesadoEm: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class SeparacaoService {
   private readonly http = inject(HttpClient);
@@ -172,6 +183,11 @@ export class SeparacaoService {
   }
 
   /** UMAs dos produtos pesáveis da sessão. */
+  /** 30/11/2026 — itens desta conferência na fila da balança (pendentes e pesados). */
+  naBalanca(sessaoId: string): Observable<ItemNaBalanca[]> {
+    return this.http.get<ItemNaBalanca[]>(`/api/pesagem-fila/sessao/${sessaoId}`);
+  }
+
   buscarUma(tenant: string, sessaoId: string): Observable<Uma[]> {
     return this.http.get<Uma[]>(`${this.baseUrl}/sessoes/${sessaoId}/uma`, { params: { tenant } });
   }

@@ -53,6 +53,18 @@ object RecebimentoContagem {
             }
     }
 
+    /** nunota → "NA_BALANCA" | "AGUARDANDO_LOTE" (fila de tarefas e lista da doca). */
+    fun etapasPorNota(tenantId: UUID): Map<Int, String> = TenantTx.run(tenantId) {
+        val r = HashMap<Int, String>()
+        RecebimentoContagemTable.selectAll()
+            .where { (RecebimentoContagemTable.tenantId eq tenantId) and RecebimentoContagemTable.enviadoEm.isNull() }
+            .forEach { r[it[RecebimentoContagemTable.nunota]] = "AGUARDANDO_LOTE" }
+        wms.backend.pesagemfila.PesagemFilaTable.selectAll()
+            .where { (wms.backend.pesagemfila.PesagemFilaTable.tenantId eq tenantId) and (wms.backend.pesagemfila.PesagemFilaTable.status eq "PENDENTE") }
+            .forEach { r[it[wms.backend.pesagemfila.PesagemFilaTable.nunota]] = "NA_BALANCA" }
+        r
+    }
+
     /** Contagem encerrada e ainda não enviada ao Sankhya (a conferência não reabre para leitura). */
     fun encerradaSemEnvio(tenantId: UUID, sessaoId: UUID): Boolean = estado(tenantId, sessaoId)?.let { it.enviadoEm == null } ?: false
 

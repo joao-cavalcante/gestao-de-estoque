@@ -234,6 +234,12 @@ export class ColetorFilaComponent implements OnInit, OnDestroy {
   }
 
   private abrir(t: Tarefa): void {
+    // Contagem encerrada: o que falta é o lote dos paletes — abre a doca, não a conferência.
+    if (t.etapaRecebimento === 'AGUARDANDO_LOTE') {
+      this.feedback.trigger('PRODUTO_CORRETO');
+      this.router.navigate(['/coletor/recebimento', t.numeroUnico]);
+      return;
+    }
     this.abrindo = true;
     this.feedback.trigger('PRODUTO_CORRETO');
     this.estado.set({ tipo: 'encontrado', titulo: `${t.numeroUnico} · ${t.cliente}`, mensagem: 'Documento encontrado. Abrindo a conferência…' });

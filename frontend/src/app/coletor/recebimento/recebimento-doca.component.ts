@@ -259,8 +259,8 @@ export class RecebimentoDocaComponent implements OnInit {
       next: () => {
         this.ocupado.set(false);
         this.feedback.trigger('SUCESSO_SANKHYA');
-        this.aviso.set({ tom: 'ok', titulo: 'Recebimento finalizado', mensagem: 'A compra está na mesa para aprovar.' });
-        this.carregar();
+        this.feedback.trigger('FINALIZACAO', { toast: true, mensagem: `Recebimento ${this.nunota} finalizado — na mesa para aprovar` });
+        this.router.navigate(['/coletor/recebimento']);
       },
       error: (e) => {
         this.ocupado.set(false);
@@ -486,6 +486,12 @@ export class RecebimentoDocaComponent implements OnInit {
               this.aviso.set({ tom: 'ok', titulo: `Palete ${p.uma}: lote gravado`, mensagem: `Agora o palete ${pal.uma}.` });
               return;
             }
+          }
+          // Último lote: se a contagem já foi encerrada, a Torre finaliza o recebimento sozinha — volta para a lista.
+          if (d.contagemEncerrada) {
+            this.feedback.trigger('FINALIZACAO', { toast: true, mensagem: `Lotes completos — recebimento ${this.nunota} finalizando` });
+            this.router.navigate(['/coletor/recebimento']);
+            return;
           }
           this.passo.set('doca');
           this.aviso.set({ tom: 'ok', titulo: 'Todos os paletes com lote', mensagem: 'Pode finalizar a conferência.' });

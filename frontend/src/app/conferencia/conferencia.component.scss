@@ -596,3 +596,19 @@
 }
 
 .cf-palete-escolha__qtd { margin-left: auto; white-space: nowrap; }
+
+// 30/11/2026 — itens desta compra aguardando a balança.
+.cf-balanca {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  padding: 8px 12px;
+  margin: 8px 12px 0;
+  border-radius: var(--oq-radius-input);
+  background: color-mix(in srgb, #f2b705 16%, var(--oq-surface));
+  color: var(--oq-text);
+  font-size: 14px;
+
+  small { color: var(--oq-text-muted); }
+}

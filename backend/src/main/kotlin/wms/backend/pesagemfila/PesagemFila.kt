@@ -8,6 +8,7 @@ import io.ktor.server.routing.*
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.neq
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
@@ -68,7 +69,20 @@ data class EnviarBalancaRequest(
 )
 
 @Serializable
-data class PesarRequest(val pesoBruto: Double, val tara: Double = 0.0, val origemPeso: String = "MANUAL", val fecharPalete: Boolean = true)
+data class PesarRequest(
+    val pesoBruto: Double,
+    /** Tara TOTAL (embalagens + variável), como o pop-up de peso da conferência. */
+    val tara: Double = 0.0,
+    val origemPeso: String = "MANUAL",
+    val fecharPalete: Boolean = true,
+    /** 30/11/2026 — embalagem (UMA) e quantidade, como na conferência (vai para a PesoConferencia do Sankhya). */
+    val codUma: Int? = null,
+    val qtdUma: Double? = null,
+)
+
+@Serializable
+data class ItemSessaoFilaDto(val id: String, val codprod: Int, val descricao: String?, val caixas: Double, val unidadeComercial: String?,
+                             val status: String, val pesoLiquido: Double?, val pesadoEm: String?)
 
 @Serializable
 data class ItemFilaDto(
@@ -124,6 +138,8 @@ object PesagemFila {
                 it[conferenteNome] = nome
                 it[criadoEm] = Instant.now()
                 it[status] = "PENDENTE"
+                // 30/11/2026: o peso volta para o palete em que o conferente estava (o da etiqueta do rolo).
+                it[paleteId] = Paletes.paleteAbertoDe(claims.tenantId, sessaoId, claims.userId)
             }
         }
         return listar(claims.tenantId).first { it.id == id.toString() }
@@ -147,6 +163,18 @@ object PesagemFila {
                 r[PesagemFilaTable.unidadeComercial], r[PesagemFilaTable.conferenteNome], r[PesagemFilaTable.criadoEm].toString(),
             )
         }
+    }
+
+    /** Itens desta conferência na balança (pendentes e pesados) — a tela do conferente acompanha. */
+    fun daSessao(tenantId: UUID, sessaoId: UUID): List<ItemSessaoFilaDto> = TenantTx.run(tenantId) {
+        PesagemFilaTable.selectAll()
+            .where { (PesagemFilaTable.tenantId eq tenantId) and (PesagemFilaTable.sessaoId eq sessaoId) and (PesagemFilaTable.status neq "CANCELADO") }
+            .orderBy(PesagemFilaTable.criadoEm to SortOrder.ASC)
+            .map {
+                ItemSessaoFilaDto(it[PesagemFilaTable.id].toString(), it[PesagemFilaTable.codprod], it[PesagemFilaTable.descricao],
+                    it[PesagemFilaTable.caixas].toDouble(), it[PesagemFilaTable.unidadeComercial], it[PesagemFilaTable.status],
+                    it[PesagemFilaTable.pesoLiquido]?.toDouble(), it[PesagemFilaTable.pesadoEm]?.toString())
+            }
     }
 
     fun pendentesDaSessao(tenantId: UUID, sessaoId: UUID): Int = TenantTx.run(tenantId) {
@@ -186,6 +214,7 @@ object PesagemFila {
                 qtdComercial = linha[PesagemFilaTable.caixas].takeIf { linha[PesagemFilaTable.unidadeComercial] != null },
                 unidadeComercial = linha[PesagemFilaTable.unidadeComercial],
                 pesoBruto = bruto, tara = tara, origemPeso = origem,
+                codUma = req.codUma?.takeIf { it > 0 && (req.qtdUma ?: 0.0) > 0 }, qtdUma = req.qtdUma?.takeIf { it > 0 }?.toBigDecimal(),
                 conferenteUserId = conferente, conferenteNome = linha[PesagemFilaTable.conferenteNome],
             ) ?: throw PaleteException("O produto não está mais nesta conferência.")
         } catch (e: Exception) {
@@ -197,7 +226,14 @@ object PesagemFila {
             }
             throw e
         }
-        val palete = if (req.fecharPalete) runCatching {
+        // Palete de origem (etiqueta do rolo): o peso entra nele; sem palete de origem, fecha um palete novo como antes.
+        val destino = linha[PesagemFilaTable.paleteId]
+        val palete = if (destino != null) runCatching {
+            Paletes.adicionarPesagem(tenantId, destino, item.codprod, item.controle, liquido,
+                linha[PesagemFilaTable.caixas].takeIf { linha[PesagemFilaTable.unidadeComercial] != null })
+            Paletes.porIds(tenantId, listOf(destino)).firstOrNull()
+        }.onFailure { println("AVISO: pesagem $id gravada, mas não entrou no palete de origem: ${it.message}") }.getOrNull()
+        else if (req.fecharPalete) runCatching {
             Paletes.fechar(
                 tenantId, sessaoId, FecharPaleteRequest(listOf(ChaveProduto(item.codprod, item.controle))),
                 linha[PesagemFilaTable.conferenteNome] ?: pesador ?: "Pesagem", conferente,
@@ -246,6 +282,11 @@ fun Route.pesagemFilaRoutes() {
         post {
             val claims = call.exigirAuth() ?: return@post
             try { call.respond(PesagemFila.enviar(claims, call.receive())) } catch (e: Exception) { call.filaErro(e) }
+        }
+        get("/sessao/{sessaoId}") {
+            val claims = call.exigirAuth() ?: return@get
+            val sid = runCatching { UUID.fromString(call.parameters["sessaoId"]) }.getOrNull() ?: return@get call.respond(HttpStatusCode.BadRequest)
+            call.respond(PesagemFila.daSessao(claims.tenantId, sid))
         }
         post("/{id}/pesar") {
             val claims = call.exigirAuth() ?: return@post

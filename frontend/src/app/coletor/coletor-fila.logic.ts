@@ -149,6 +149,9 @@ export function ordenarFila(tarefas: Tarefa[], ordem: OrdemColetor): Tarefa[] {
 
 /** Status em texto (nunca só cor). */
 export function rotuloStatusColetor(t: Tarefa): { texto: string; tom: 'neutro' | 'andamento' | 'atencao' } {
+  // 30/11/2026 — compra: onde o recebimento está (antes ficava "em andamento" sem dizer nada).
+  if (t.etapaRecebimento === 'AGUARDANDO_LOTE') return { texto: 'Aguardando lote (doca)', tom: 'atencao' };
+  if (t.etapaRecebimento === 'NA_BALANCA') return { texto: 'Na balança', tom: 'andamento' };
   switch (t.statusOperacional) {
     case 'aguardando_liberacao':
       return { texto: 'Aguardando liberação', tom: 'atencao' };
