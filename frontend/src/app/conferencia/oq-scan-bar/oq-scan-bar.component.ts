@@ -114,6 +114,8 @@ export class OqScanBarComponent implements AfterViewInit, OnDestroy {
   @Output() erroConferir = new EventEmitter<string>();
   /** V84 — item mandado para a fila de pesagem (mensagem para a tela). */
   @Output() enviadoBalanca = new EventEmitter<string>();
+  /** 30/11/2026 — compra: etiqueta do rolo de palete lida (não é produto; a tela abre o palete). */
+  @Output() etiquetaPalete = new EventEmitter<string>();
 
   @ViewChild('inputIdentificador') inputIdentificador?: ElementRef<HTMLInputElement>;
   @ViewChild('selectControle') selectControleRef?: ElementRef<HTMLSelectElement>;
@@ -386,6 +388,14 @@ export class OqScanBarComponent implements AfterViewInit, OnDestroy {
   onIdentificadorTab(): void {
     const codigo = this.codigo.trim();
     if (!codigo || this.carregando) return;
+
+    // 30/11/2026 — compra: etiqueta de palete do rolo (P + 7 dígitos) não é produto — sem o som de "não encontrado".
+    if (this.filaBalanca && this.codprodDaLista == null && /^P\d{7}$/i.test(codigo)) {
+      this.etiquetaPalete.emit(codigo.toUpperCase());
+      this.resetarTudo();
+      this.focarIdentificador();
+      return;
+    }
 
     // Bipe/digitação: tique imediato, antes da resposta do backend. Clique na
     // lista não é leitura — não bipa.

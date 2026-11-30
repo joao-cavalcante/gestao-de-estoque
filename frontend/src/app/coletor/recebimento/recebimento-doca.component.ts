@@ -259,12 +259,12 @@ export class RecebimentoDocaComponent implements OnInit {
       next: () => {
         this.ocupado.set(false);
         this.feedback.trigger('SUCESSO_SANKHYA');
-        this.aviso.set({ tom: 'ok', titulo: 'Conferência enviada ao Sankhya', mensagem: 'A compra está na mesa para aprovar.' });
+        this.aviso.set({ tom: 'ok', titulo: 'Recebimento finalizado', mensagem: 'A compra está na mesa para aprovar.' });
         this.carregar();
       },
       error: (e) => {
         this.ocupado.set(false);
-        this.aviso.set({ tom: 'erro', titulo: 'Não enviou ao Sankhya', mensagem: erro(e) });
+        this.aviso.set({ tom: 'erro', titulo: 'Não finalizou o recebimento', mensagem: erro(e) });
         this.carregar();
       },
     });
@@ -360,7 +360,7 @@ export class RecebimentoDocaComponent implements OnInit {
 
   semLote(): void {
     const linha = this.linhas[this.linhas.length - 1];
-    linha.lote = loteAutomatico();
+    linha.lote = loteAutomatico(new Date(), this.nunota);
     linha.origem = 'AUTOMATICO';
   }
 

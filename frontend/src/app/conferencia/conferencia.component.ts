@@ -1350,23 +1350,34 @@ export class ConferenciaComponent implements OnInit, OnDestroy {
   }
 
   /** Só mostra o erro no painel de última leitura — não é um item conferido de verdade, não entra na lista de CONFERIDOS. */
+  /**
+   * 30/11/2026 — etiqueta do rolo de palete: fecha o palete anterior (com o que foi lido) e abre este. Aviso na tela
+   * "Palete P… aberto · P… fechado".
+   */
+  onEtiquetaPalete(codigo: string): void {
+    if (!this.ehCompra() || !this.sessaoIdAtual) return;
+    const sid = this.sessaoIdAtual;
+    const u = codigo.toUpperCase();
+    const anterior = this.resumoPaletes()?.paleteAberto ?? null;
+    const tinhaLeitura = (this.resumoPaletes()?.pendentes ?? []).length > 0;
+    this.paletesService.abrirEtiqueta(sid, u).subscribe({
+      next: (r) => {
+        this.resumoPaletes.set(r);
+        const fechou = anterior && anterior !== u && tinhaLeitura ? ` · ${anterior} fechado` : '';
+        const texto = anterior === u ? `Palete ${u} já está aberto` : `Palete ${u} aberto${fechou}`;
+        this.feedback.trigger('ETAPA_CONCLUIDA', { toast: true, mensagem: texto });
+        this.lastScan.set({ seq: 0, code: u, name: `${texto} — bipe os produtos`, control: '—', expected: 0, scanned: 0, status: 'ok' });
+      },
+      error: (e) => {
+        this.feedback.trigger('OPERACAO_NAO_PERMITIDA', { toast: true, mensagem: e?.error?.erro ?? 'Etiqueta de palete recusada' });
+        this.lastScan.set({ seq: 0, code: u, name: e?.error?.erro ?? 'Etiqueta de palete recusada', control: '—', expected: 0, scanned: 0, status: 'critical', divergenceReason: 'ETIQUETA DE PALETE' });
+      },
+    });
+  }
+
   onNaoEncontrado(codigo: string): void {
-    // 30/11/2026 — etiqueta do rolo de palete: fecha o palete anterior e abre este (sem botão).
-    if (this.ehCompra() && this.sessaoIdAtual && ehEtiquetaPalete(codigo)) {
-      const sid = this.sessaoIdAtual;
-      this.paletesService.abrirEtiqueta(sid, codigo).subscribe({
-        next: (r) => {
-          this.resumoPaletes.set(r);
-          this.feedback.trigger('ETAPA_CONCLUIDA');
-          this.lastScan.set({ seq: 0, code: codigo.toUpperCase(), name: `Palete ${codigo.toUpperCase()} aberto — bipe os produtos`, control: '—', expected: 0, scanned: 0, status: 'ok' });
-        },
-        error: (e) => {
-          this.feedback.trigger('OPERACAO_NAO_PERMITIDA');
-          this.lastScan.set({ seq: 0, code: codigo, name: e?.error?.erro ?? 'Etiqueta de palete recusada', control: '—', expected: 0, scanned: 0, status: 'critical', divergenceReason: 'ETIQUETA DE PALETE' });
-        },
-      });
-      return;
-    }
+    // Etiqueta de palete digitada fora do leitor (ex.: tablet sem o filtro): mesmo caminho.
+    if (this.ehCompra() && this.sessaoIdAtual && ehEtiquetaPalete(codigo)) return this.onEtiquetaPalete(codigo);
     this.lastScan.set({
       seq: 0,
       code: codigo,

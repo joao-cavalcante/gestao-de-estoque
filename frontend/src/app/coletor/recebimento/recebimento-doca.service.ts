@@ -202,7 +202,8 @@ export function reduzirFoto(arquivo: File, max = 1280, qualidade = 0.72): Promis
 }
 
 /** Lote automático ("Sem lote na caixa"): E + data da entrada (AAMMDD). Mesmo dia = mesmo lote. */
-export function loteAutomatico(hoje = new Date()): string {
+export function loteAutomatico(hoje = new Date(), nunota?: number): string {
   const p = (n: number) => String(n).padStart(2, '0');
-  return `E${String(hoje.getFullYear()).slice(2)}${p(hoje.getMonth() + 1)}${p(hoje.getDate())}`;
+  // 30/11/2026: + nº único da compra — "E" + data sozinho juntava no mesmo lote compras diferentes do mesmo dia.
+  return `E${String(hoje.getFullYear()).slice(2)}${p(hoje.getMonth() + 1)}${p(hoje.getDate())}${nunota ? '-' + nunota : ''}`;
 }

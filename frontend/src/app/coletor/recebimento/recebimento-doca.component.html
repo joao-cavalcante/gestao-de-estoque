@@ -346,7 +346,7 @@
         }
         @if (doca()?.contagemEncerrada && !doca()?.enviadoAoSankhya) {
           <button type="button" class="cl-botao rd-principal" [disabled]="ocupado() || (doca()?.paletesLotePendente ?? 0) > 0" (click)="enviarAoSankhya()">
-            @if (ocupado()) { <oq-spinner [size]="16" /> } Enviar ao Sankhya
+            @if (ocupado()) { <oq-spinner [size]="16" /> } Finalizar recebimento
           </button>
         } @else if (doca()?.conferenciaConcluida || doca()?.enviadoAoSankhya) {
           <button type="button" class="cl-botao rd-principal" disabled>Conferência finalizada</button>
