@@ -52,6 +52,10 @@ public final class LoteNotaHelper {
 
         CentralItemNota cin = new CentralItemNota();
         CACHelper cac = new CACHelper();
+        // Como o WMS nativo na explosão de lote: a alteração de item corre "pela Central".
+        Object centralAntes = br.com.sankhya.jape.util.JapeSessionContext.getProperty("br.com.sankhya.com.CentralCompraVenda");
+        br.com.sankhya.jape.util.JapeSessionContext.putProperty("br.com.sankhya.com.CentralCompraVenda", Boolean.TRUE);
+        try {
         List<Map<String, Object>> feitos = new ArrayList<Map<String, Object>>();
 
         for (Map.Entry<BigDecimal, List<Lote>> e : lotesPorProduto.entrySet()) {
@@ -141,6 +145,9 @@ public final class LoteNotaHelper {
         }
         r.put("PRODUTOS", feitos);
         return r;
+        } finally {
+            if (centralAntes == null) br.com.sankhya.jape.util.JapeSessionContext.removeProperty("br.com.sankhya.com.CentralCompraVenda");
+        }
     }
 
     private static BigDecimal valorTotal(BigDecimal qtd, BigDecimal vlrUnit, BigDecimal percDesc) {

@@ -227,6 +227,11 @@ public class RecebimentoHelper {
             grupo == null ? BigDecimal.ZERO : new BigDecimal(grupo), Integer.valueOf(0));
         List<String> pendentes = new ArrayList<String>();
         aprovador.makeCurrent();
+        // 29/11/2026: como a confirmação pela Central (CACHelper.setupContext) — sem a marca, o FinanceiroListener recusa
+        // refazer o título provisório da nota (CORE_E02385 "Este lançamento pertence a uma nota. Deve ser excluído pela
+        // Central!"), visto na compra 73714 com itens divididos por lote.
+        Object centralAntes = br.com.sankhya.jape.util.JapeSessionContext.getProperty("br.com.sankhya.com.CentralCompraVenda");
+        br.com.sankhya.jape.util.JapeSessionContext.putProperty("br.com.sankhya.com.CentralCompraVenda", Boolean.TRUE);
         try {
             BarramentoRegra regras = BarramentoRegra.build(CentralFaturamento.class, "regrasConfirmacaoSilenciosa.xml", aprovador);
             ConfirmacaoNotaHelper.confirmarNota(nunota, regras);
@@ -237,6 +242,7 @@ public class RecebimentoHelper {
                 }
             }
         } finally {
+            if (centralAntes == null) br.com.sankhya.jape.util.JapeSessionContext.removeProperty("br.com.sankhya.com.CentralCompraVenda");
             if (original != null) original.makeCurrent();
             else AuthenticationInfo.unregistry();
         }
