@@ -40,7 +40,21 @@ public class RecebimentoController {
         BigDecimal nuconf = Corpo.numero(req.get("NUCONF"));
         BigDecimal codusu = Corpo.numero(req.get("CODUSU"));
 
-        RecebimentoHelper.Aprovacao a = new RecebimentoHelper().aprovar(nunota, nuconf, codusu);
+        // D3 (29/11/2026): LOTES [{CODPROD, LOTE, DTVAL, DTFAB}] = datas dos lotes da doca, gravadas antes de confirmar.
+        List<br.com.torre.addon.recebimento.LoteDatasHelper.Datas> datas = new ArrayList<br.com.torre.addon.recebimento.LoteDatasHelper.Datas>();
+        Object lotes = req.get("LOTES");
+        if (lotes instanceof List) {
+            for (Object o : (List<?>) lotes) {
+                if (!(o instanceof Map)) continue;
+                Map<?, ?> l = (Map<?, ?>) o;
+                BigDecimal cod = Corpo.numero(l.get("CODPROD"));
+                String lote = l.get("LOTE") == null ? "" : String.valueOf(l.get("LOTE")).trim();
+                if (cod == null || lote.isEmpty()) continue;
+                datas.add(new br.com.torre.addon.recebimento.LoteDatasHelper.Datas(cod, lote,
+                    br.com.torre.addon.recebimento.LoteDatasHelper.data(l.get("DTVAL")), br.com.torre.addon.recebimento.LoteDatasHelper.data(l.get("DTFAB"))));
+            }
+        }
+        RecebimentoHelper.Aprovacao a = new RecebimentoHelper().aprovar(nunota, nuconf, codusu, datas);
         if (!a.jaExistia) {
             TorreLog.registrar("RecebimentoSP.aprovar", nunota, "APROVADO".equals(a.situacao),
                 "conferência " + nuconf + ", aprovador " + codusu + ": " + a.situacao

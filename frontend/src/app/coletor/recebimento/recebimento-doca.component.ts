@@ -19,6 +19,8 @@ interface LinhaEdicao {
   lote: string;
   validadeTexto: string;
   fabricacao: string | null;
+  /** Fabricação digitada (DD/MM/AA ou MM/AA = dia 1); a do GS1/XML vem preenchida. */
+  fabricacaoTexto?: string;
   origem: LinhaLote['origem'];
   qtdTexto: string;
 }
@@ -138,7 +140,7 @@ export class RecebimentoDocaComponent implements OnInit {
   }
 
   private linhaDe(i: PaleteItem): LinhaEdicao {
-    return { lote: i.lote ?? '', validadeTexto: i.validade ? dataBr(i.validade) : '', fabricacao: i.fabricacao ?? null, origem: 'ANTERIOR', qtdTexto: '' };
+    return { lote: i.lote ?? '', validadeTexto: i.validade ? dataBr(i.validade) : '', fabricacao: i.fabricacao ?? null, fabricacaoTexto: i.fabricacao ? dataBr(i.fabricacao) : '', origem: 'ANTERIOR', qtdTexto: '' };
   }
 
   voltar(): void {
@@ -304,7 +306,10 @@ export class RecebimentoDocaComponent implements OnInit {
       if (g?.lote || g?.validade) {
         if (g.lote) linha.lote = g.lote;
         if (g.validade) linha.validadeTexto = dataBr(g.validade);
-        if (g.fabricacao) linha.fabricacao = g.fabricacao;
+        if (g.fabricacao) {
+          linha.fabricacao = g.fabricacao;
+          linha.fabricacaoTexto = dataBr(g.fabricacao);
+        }
         linha.origem = 'GS1';
         this.feedback.trigger('PRODUTO_CORRETO');
         this.aviso.set({ tom: 'ok', titulo: 'Etiqueta GS1 lida', mensagem: [g.lote && `Lote ${g.lote}`, g.validade && `validade ${dataBr(g.validade)}`].filter(Boolean).join(' · ') });
@@ -320,6 +325,7 @@ export class RecebimentoDocaComponent implements OnInit {
     linha.lote = l.lote;
     linha.validadeTexto = l.validade ? dataBr(l.validade) : linha.validadeTexto;
     linha.fabricacao = l.fabricacao;
+    linha.fabricacaoTexto = l.fabricacao ? dataBr(l.fabricacao) : '';
     linha.origem = 'XML';
   }
 
@@ -330,6 +336,7 @@ export class RecebimentoDocaComponent implements OnInit {
     linha.lote = ant.lote;
     linha.validadeTexto = ant.validadeTexto;
     linha.fabricacao = ant.fabricacao;
+    linha.fabricacaoTexto = ant.fabricacaoTexto;
     linha.origem = 'ANTERIOR';
   }
 
@@ -364,6 +371,31 @@ export class RecebimentoDocaComponent implements OnInit {
     return { iso, texto: `${dataBr(iso)} · ${d} dias`, tom: 'ok' };
   }
 
+  /** O Sankhya controla lote deste produto e o que a confirmação exige (parâmetros do cliente). */
+  exigenciasItem(): { lote: boolean; validade: boolean; fabricacao: boolean } {
+    const d = this.doca();
+    const cod = this.item()?.codprod;
+    const lote = !!d && cod != null && (d.produtosComLote ?? []).includes(cod);
+    return { lote, validade: lote && !!d?.exigeValidade, fabricacao: lote && !!d?.exigeFabricacao };
+  }
+
+  /** Fabricação da linha: digitada (DD/MM/AA; MM/AA = dia 1) ou a que veio do GS1/XML. 'invalida' = texto ruim ou futura. */
+  fabricacaoIso(l: LinhaEdicao): string | null | 'invalida' {
+    const t = (l.fabricacaoTexto ?? '').trim();
+    if (!t) return l.fabricacao ?? null;
+    let iso: string | undefined;
+    const mmaa = /^(\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
+    if (mmaa) {
+      const ano = mmaa[2].length === 2 ? 2000 + Number(mmaa[2]) : Number(mmaa[2]);
+      const mes = Number(mmaa[1]);
+      iso = mes >= 1 && mes <= 12 ? `${ano}-${String(mes).padStart(2, '0')}-01` : undefined;
+    } else {
+      iso = lerValidadeDigitada(t);
+    }
+    if (!iso || new Date(iso + 'T00:00:00') > new Date()) return 'invalida';
+    return iso;
+  }
+
   salvarLote(): void {
     const p = this.palete();
     const it = this.item();
@@ -371,10 +403,16 @@ export class RecebimentoDocaComponent implements OnInit {
     const linhas: LinhaLote[] = [];
     const varias = this.linhas.length > 1;
     const fator = it.qtdComercial && it.qtd ? it.qtd / it.qtdComercial : 1; // qtd digitada na unidade da etiqueta
+    const exige = this.exigenciasItem();
     for (const l of this.linhas) {
       if (!l.lote.trim()) return this.erroLote('Informe o lote', 'Bipe a etiqueta, escolha um lote ou use "Sem lote na caixa".');
       const v = this.situacaoValidade(l);
       if (v.tom === 'erro') return this.erroLote('Validade inválida ou vencida', v.texto);
+      if (exige.validade && !v.iso) return this.erroLote('Informe a validade', 'O Sankhya exige a validade deste lote para confirmar a compra.');
+      const fab = this.fabricacaoIso(l);
+      if (fab === 'invalida') return this.erroLote('Fabricação inválida', 'Use DD/MM/AA ou MM/AA, no passado.');
+      l.fabricacao = fab;
+      if (exige.fabricacao && !l.fabricacao) return this.erroLote('Informe a fabricação', 'O Sankhya exige a data de fabricação deste lote para confirmar a compra.');
       let qtd: number | null = null;
       if (varias) {
         const q = Number(l.qtdTexto.replace(',', '.'));

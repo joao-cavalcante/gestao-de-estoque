@@ -145,6 +145,10 @@ data class DocaDto(
     val fonte: String? = null,
     /** D3 — recusa e MD-e (e se os módulos estão ligados). */
     val decisao: DecisaoDto? = null,
+    /** D3 — produtos com lote no Sankhya nesta compra e se a confirmação exige validade/fabricação (TSIPAR). */
+    val produtosComLote: List<Int> = emptyList(),
+    val exigeValidade: Boolean = false,
+    val exigeFabricacao: Boolean = false,
 )
 
 object RecebimentoFotosTable : Table("app.recebimento_fotos") {
@@ -508,7 +512,14 @@ object RecebimentoDoca {
         )
         return DocaDto(nunota, chegada(claims.tenantId, nunota), nota, paletes, volumes, pendentes,
             pedido = if (itens.isEmpty()) null else pedidoNota(itens), logistica = logistica(claims.tenantId, itens), fotos = fotos(claims.tenantId, nunota),
-            caixasEstimadas = estimativa, fonte = sk.fonte, decisao = RecebimentoFiscal.decisao(claims.tenantId, nunota))
+            caixasEstimadas = estimativa, fonte = sk.fonte, decisao = RecebimentoFiscal.decisao(claims.tenantId, nunota)).let { d ->
+            val sessao = wms.backend.separacao.SeparacaoRepository.buscarSessaoMaisRecentePorNota(claims.tenantId, nunota.toLong())
+            val comLote = sessao?.let { runCatching { wms.backend.separacao.LoteCompra.produtosComLote(claims.tenantId, UUID.fromString(it.id)) }.getOrNull() }.orEmpty()
+            if (comLote.isEmpty()) d else {
+                val ex = wms.backend.separacao.LoteCompra.exigencias(slug)
+                d.copy(produtosComLote = comLote.sorted(), exigeValidade = ex.validade, exigeFabricacao = ex.fabricacao)
+            }
+        }
     }
 
     /** Caixas (quantidade comercial) e kg lidos por produto na conferência mais recente da compra. */

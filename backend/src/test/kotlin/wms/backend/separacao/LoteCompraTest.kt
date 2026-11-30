@@ -77,4 +77,14 @@ class LoteCompraTest {
         assertTrue(c.contains("\"LOTE\":\"B\",\"QTD\":\"80\""))
         assertTrue(!c.contains("F1"))
     }
+
+    @Test
+    fun `exige validade e fabricacao quando o cliente exige`() {
+        val semFab = mapOf(3016 to listOf(linha("A", "30")))
+        val ex = LoteCompra.Exigencias(validade = true, fabricacao = true)
+        val e = assertFailsWith<LoteCompra.LoteFaltandoException> { LoteCompra.dividir(listOf(g), setOf(3016), semFab, mapOf(3016 to d("30")), ex) }
+        assertTrue(e.message!!.contains("fabricação pendente"))
+        val ok = mapOf(3016 to listOf("P1" to LoteCompra.LinhaLote("A", d("30"), LocalDate.of(2027, 5, 1), LocalDate.of(2026, 11, 1))))
+        assertEquals("A", LoteCompra.dividir(listOf(g), setOf(3016), ok, mapOf(3016 to d("30")), ex).single().controle)
+    }
 }

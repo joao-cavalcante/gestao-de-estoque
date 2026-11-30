@@ -45,7 +45,8 @@ object EntradaAprovacao {
             throw AprovacaoException(e.message ?: "Usuário ou senha inválidos no Sankhya.")
         }
         // Não repete sozinho: aprovar confirma nota. Se a resposta se perder, nova aprovação devolve JAEXISTIA.
-        val resposta = SankhyaSpClient.chamarRaw(tenantSlug, "RecebimentoSP.aprovar", MODULO_ADDON, corpo(nunota, nuconf, codusu), retentar = false)
+        val resposta = SankhyaSpClient.chamarRaw(tenantSlug, "RecebimentoSP.aprovar", MODULO_ADDON,
+            corpo(nunota, nuconf, codusu, runCatching { wms.backend.separacao.LoteCompra.datasParaAprovar(tenantId, nunota) }.getOrNull()), retentar = false)
         val r = lerResposta(resposta)
         EntradaSituacao.atualizarUma(tenantSlug, tenantId, nunota)
         println("INFO: recebimento $nunota (conferência $nuconf) — aprovar por CODUSU $codusu: ${r.situacao}${if (r.liberacoes.isEmpty()) "" else " ${r.liberacoes}"}")
@@ -58,19 +59,19 @@ object EntradaAprovacao {
             // D3 — MD-e "Confirmação da operação" (só com o módulo mde_confirmacao_recebimento ligado).
             runCatching { wms.backend.recebimentodoca.RecebimentoFiscal.manifestar(tenantSlug, tenantId, nunota, wms.backend.recebimentodoca.RecebimentoFiscal.CONFIRMACAO) }
                 .onFailure { println("AVISO: MD-e da compra $nunota não enviada: ${it.message}") }
-            runCatching { wms.backend.separacao.LoteCompra.gravarValidades(tenantSlug, tenantId, nunota) }
-                .onFailure { println("AVISO: validade dos lotes da compra $nunota não gravada: ${it.message}") }
             runCatching { wms.backend.armazenagem.Armazenagem.gerarPendentes(tenantSlug, tenantId) }
                 .onFailure { println("AVISO: tarefas de armazenagem logo após aprovar $nunota falharam (o ciclo tenta de novo): ${it.message}") }
         }
         return r
     }
 
-    internal fun corpo(nunota: Long, nuconf: Int, codusu: String): JsonObject = buildJsonObject {
+    internal fun corpo(nunota: Long, nuconf: Int, codusu: String, lotes: kotlinx.serialization.json.JsonArray? = null): JsonObject = buildJsonObject {
         putJsonObject("request") {
             put("NUNOTA", nunota.toString())
             put("NUCONF", nuconf.toString())
             put("CODUSU", codusu.trim().substringBefore('.'))
+            // D3 (29/11/2026): validade/fabricação dos lotes da doca — o addon grava antes de confirmar.
+            if (lotes != null && lotes.isNotEmpty()) put("LOTES", lotes)
         }
     }
 

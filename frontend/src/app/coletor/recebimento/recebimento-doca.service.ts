@@ -116,6 +116,9 @@ export interface Doca {
   caixasEstimadas?: EstimativaCaixas[];
   fonte?: 'ADDON' | 'DBEXPLORER' | null;
   decisao?: Decisao | null;
+  produtosComLote?: number[];
+  exigeValidade?: boolean;
+  exigeFabricacao?: boolean;
 }
 
 export interface LinhaLote {

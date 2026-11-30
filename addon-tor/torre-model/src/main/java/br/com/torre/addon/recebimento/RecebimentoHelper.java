@@ -51,6 +51,11 @@ public class RecebimentoHelper {
     private final EntityFacade dwf = EntityFacadeFactory.getDWFFacade();
 
     public Aprovacao aprovar(BigDecimal nunota, BigDecimal nuconf, BigDecimal codusu) throws Exception {
+        return aprovar(nunota, nuconf, codusu, null);
+    }
+
+    /** [datasLotes]: validade/fabricação dos lotes da doca (Torre D3), gravadas antes de confirmar — ver LoteDatasHelper. */
+    public Aprovacao aprovar(BigDecimal nunota, BigDecimal nuconf, BigDecimal codusu, List<LoteDatasHelper.Datas> datasLotes) throws Exception {
         DynamicVO compra = compraValidada(nunota, nuconf, codusu);
 
         DynamicVO rec = recebimento(nunota, nuconf);
@@ -63,6 +68,7 @@ public class RecebimentoHelper {
         }
 
         if (!"L".equals(compra.asString("STATUSNOTA"))) {
+            new LoteDatasHelper().gravar(nunota, datasLotes);
             List<String> pendentes = confirmarComo(nunota, codusu);
             String status = umValor("SELECT STATUSNOTA FROM TGFCAB WHERE NUNOTA = :P", nunota);
             if (!"L".equals(status)) {

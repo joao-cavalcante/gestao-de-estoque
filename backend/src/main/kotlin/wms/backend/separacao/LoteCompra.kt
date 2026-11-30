@@ -40,6 +40,29 @@ object LoteCompra {
 
     class LoteFaltandoException(msg: String) : Exception(msg)
 
+    /**
+     * O que a confirmação da compra exige do lote (EstoqueHelpper.validarDtVal): TSIPAR LOTEDTVAL (validade) e LOTEDTFAB
+     * (fabricação). Com LOTEDTVALFABPRO a regra é por produto (TGFPRO.USALOTEDTVAL/USALOTEDTFAB) — aqui tratada como
+     * "não exige" (a confirmação continua sendo a última palavra). Cache de 10 min por cliente.
+     */
+    @kotlinx.serialization.Serializable
+    data class Exigencias(val validade: Boolean = true, val fabricacao: Boolean = false)
+
+    private val cacheExig = java.util.concurrent.ConcurrentHashMap<String, Pair<Exigencias, Long>>()
+
+    suspend fun exigencias(tenantSlug: String): Exigencias {
+        cacheExig[tenantSlug]?.takeIf { System.currentTimeMillis() - it.second < 600_000 }?.let { return it.first }
+        val e = runCatching {
+            val p = SankhyaDbExplorerClient.executarQuery(tenantSlug,
+                "SELECT CHAVE, LOGICO FROM TSIPAR WHERE CHAVE IN ('LOTEDTVAL','LOTEDTFAB','LOTEDTVALFABPRO')")
+                .associate { (it["CHAVE"]?.trim() ?: "") to (it["LOGICO"]?.trim() == "S") }
+            val porProduto = p["LOTEDTVALFABPRO"] == true
+            Exigencias(validade = !porProduto && p["LOTEDTVAL"] == true, fabricacao = !porProduto && p["LOTEDTFAB"] == true)
+        }.getOrElse { Exigencias() }
+        cacheExig[tenantSlug] = e to System.currentTimeMillis()
+        return e
+    }
+
     data class LinhaLote(val lote: String, val qtd: BigDecimal, val validade: LocalDate?, val fabricacao: LocalDate?)
 
     private fun branco(s: String?) = s == null || s.isBlank()
@@ -108,8 +131,17 @@ object LoteCompra {
         comLote: Set<Int>,
         lotes: Map<Int, List<Pair<String?, LinhaLote>>>,
         lido: Map<Int, BigDecimal>,
+        exig: Exigencias = Exigencias(validade = false, fabricacao = false),
     ): List<SeparacaoRepository.GrupoConferido> {
         val problemas = mutableListOf<String>()
+        // Datas que a confirmação vai exigir: avisa já na finalização (e não só na aprovação).
+        for ((cod, ls) in lotes) {
+            if (cod !in comLote) continue
+            val semVal = if (exig.validade) ls.filter { it.second.lote.isNotEmpty() && it.second.validade == null }.mapNotNull { it.first }.distinct() else emptyList()
+            val semFab = if (exig.fabricacao) ls.filter { it.second.lote.isNotEmpty() && it.second.fabricacao == null }.mapNotNull { it.first }.distinct() else emptyList()
+            if (semVal.isNotEmpty()) problemas += "produto $cod: validade pendente no palete ${semVal.joinToString(", ")}"
+            if (semFab.isNotEmpty()) problemas += "produto $cod: fabricação pendente no palete ${semFab.joinToString(", ")}"
+        }
         val r = grupos.flatMap { g ->
             if (g.codprod !in comLote || !branco(g.controle)) return@flatMap listOf(g)
             val ls = lotes[g.codprod].orEmpty()
@@ -150,13 +182,16 @@ object LoteCompra {
     }
 
     /** Ponto único chamado na finalização: só divide quando compra + CCO EXPLODIRLOTE; senão devolve os grupos. */
-    fun aplicar(tenantId: UUID, sessaoId: UUID, nunota: Long, grupos: List<SeparacaoRepository.GrupoConferido>): List<SeparacaoRepository.GrupoConferido> {
+    fun aplicar(
+        tenantId: UUID, sessaoId: UUID, nunota: Long, grupos: List<SeparacaoRepository.GrupoConferido>,
+        exig: Exigencias = Exigencias(validade = false, fabricacao = false),
+    ): List<SeparacaoRepository.GrupoConferido> {
         // 28/11/2026: EXPLODIRLOTE é proibido na conferência de entrada (COM_E00028) — o lote vai para a nota pelo addon
         // (dividirNaNota) antes do envio; basta compra + produto com lote.
         if (!ehCompra(tenantId, nunota)) return grupos
         val comLote = produtosComLote(tenantId, sessaoId)
         if (comLote.isEmpty() || grupos.none { it.codprod in comLote && branco(it.controle) }) return grupos
-        val r = dividir(grupos, comLote, lotesDosPaletes(tenantId, sessaoId), lidoSemLote(tenantId, sessaoId))
+        val r = dividir(grupos, comLote, lotesDosPaletes(tenantId, sessaoId), lidoSemLote(tenantId, sessaoId), exig)
         println("INFO: compra $nunota — lote dos paletes para o Sankhya: ${r.filter { it.controleOrigem != null }.joinToString { "${it.codprod}/${it.controle}=${it.qtdTotal.toPlainString()}" }}")
         return r
     }
@@ -190,7 +225,34 @@ object LoteCompra {
         wms.backend.recebimentodoca.RecebimentoFiscal.marcarLotesDivididos(tenantId, nunota.toInt())
     }
 
-    // ─── Depois da aprovação: validade e fabricação ─────────────────────────────────────────────────
+    // ─── Na aprovação: validade e fabricação vão junto (o addon grava antes de confirmar) ───────────────
+
+    /** LOTES do RecebimentoSP.aprovar: produto, lote e datas (ISO) de cada lote dos paletes da compra. */
+    fun datasParaAprovar(tenantId: UUID, nunota: Long): kotlinx.serialization.json.JsonArray {
+        val sessao = SeparacaoRepository.buscarSessaoMaisRecentePorNota(tenantId, nunota) ?: return buildJsonArray { }
+        val sid = UUID.fromString(sessao.id)
+        val linhas = TenantTx.run(tenantId) {
+            val ativos = RecebimentoPaletesTable.selectAll()
+                .where { (RecebimentoPaletesTable.tenantId eq tenantId) and (RecebimentoPaletesTable.sessaoId eq sid) and (RecebimentoPaletesTable.canceladoEm.isNull()) }
+                .map { it[RecebimentoPaletesTable.id] }.toSet()
+            RecebimentoPaleteItensTable.selectAll().where { RecebimentoPaleteItensTable.tenantId eq tenantId }
+                .filter { it[RecebimentoPaleteItensTable.paleteId] in ativos && !branco(it[RecebimentoPaleteItensTable.lote]) }
+                .map { Triple(it[RecebimentoPaleteItensTable.codprod] to it[RecebimentoPaleteItensTable.lote]!!.trim(), it[RecebimentoPaleteItensTable.validade], it[RecebimentoPaleteItensTable.fabricacao]) }
+        }
+        return buildJsonArray {
+            linhas.groupBy { it.first }.forEach { (k, v) ->
+                add(buildJsonObject {
+                    put("CODPROD", k.first.toString())
+                    put("LOTE", k.second)
+                    v.firstNotNullOfOrNull { it.second }?.let { put("DTVAL", it.toString()) }
+                    v.firstNotNullOfOrNull { it.third }?.let { put("DTFAB", it.toString()) }
+                })
+            }
+        }
+    }
+
+    // ─── (antigo) Depois da aprovação: validade e fabricação — o usuário de integração não tem acesso ao
+    // CACSP.salvarInformacoesLote (AA_E100003, sandbox 29/11/2026); as datas vão no aprovar (addon). ──────
 
     private val BR: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 

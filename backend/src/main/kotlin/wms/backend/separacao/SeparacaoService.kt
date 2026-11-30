@@ -545,7 +545,8 @@ object SeparacaoService {
         val gruposPeso = ajustarPesoCompra(tenantSlug, tenantId, sessaoId, nunota, nuconf, gruposLidos, itensPorProduto)
         // D3 (28/11/2026) — compra com lote no palete: o lido sem lote vai dividido pelos lotes dos paletes.
         val grupos = try {
-            withContext(Dispatchers.IO) { LoteCompra.aplicar(tenantId, sessaoId, nunota, gruposPeso) }
+            val exig = LoteCompra.exigencias(tenantSlug)
+            withContext(Dispatchers.IO) { LoteCompra.aplicar(tenantId, sessaoId, nunota, gruposPeso, exig) }
         } catch (e: LoteCompra.LoteFaltandoException) {
             throw FinalizarSeparacaoException(e.message ?: "lote pendente")
         }

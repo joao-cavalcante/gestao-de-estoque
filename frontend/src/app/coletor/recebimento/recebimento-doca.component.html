@@ -227,6 +227,8 @@
                     </div>
                     <input class="cl-leitura__input" [name]="'lote' + i" [(ngModel)]="l.lote" autocapitalize="characters" maxlength="20" placeholder="Lote" />
                     <input class="cl-leitura__input" [name]="'val' + i" [(ngModel)]="l.validadeTexto" inputmode="numeric" placeholder="Validade DD/MM/AA ou MM/AA" />
+                    <input class="cl-leitura__input" [name]="'fab' + i" [(ngModel)]="l.fabricacaoTexto" inputmode="numeric"
+                      [placeholder]="exigenciasItem().fabricacao ? 'Fabricação DD/MM/AA (obrigatória)' : 'Fabricação DD/MM/AA (opcional)'" />
                     @if (situacaoValidade(l); as v) {
                       @if (v.texto) { <span class="rd-val" [attr.data-tom]="v.tom">{{ v.texto }}</span> }
                     }
