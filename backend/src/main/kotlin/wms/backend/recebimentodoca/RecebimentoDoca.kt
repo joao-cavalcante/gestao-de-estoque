@@ -149,6 +149,8 @@ data class DocaDto(
     val produtosComLote: List<Int> = emptyList(),
     val exigeValidade: Boolean = false,
     val exigeFabricacao: Boolean = false,
+    /** A conferência da compra já foi finalizada — a doca não reabre (reabrir criava sessões com erro, 30/11/2026). */
+    val conferenciaConcluida: Boolean = false,
 )
 
 object RecebimentoFotosTable : Table("app.recebimento_fotos") {
@@ -514,10 +516,11 @@ object RecebimentoDoca {
             pedido = if (itens.isEmpty()) null else pedidoNota(itens), logistica = logistica(claims.tenantId, itens), fotos = fotos(claims.tenantId, nunota),
             caixasEstimadas = estimativa, fonte = sk.fonte, decisao = RecebimentoFiscal.decisao(claims.tenantId, nunota)).let { d ->
             val sid = wms.backend.separacao.LoteCompra.sessaoDaCompra(claims.tenantId, nunota.toLong())
+            val concluida = sid?.let { wms.backend.separacao.SeparacaoRepository.buscarSessao(claims.tenantId, it)?.status } == wms.backend.separacao.SeparacaoStatus.CONCLUIDA
             val comLote = sid?.let { runCatching { wms.backend.separacao.LoteCompra.produtosComLote(claims.tenantId, it) }.getOrNull() }.orEmpty()
-            if (comLote.isEmpty()) d else {
+            if (comLote.isEmpty()) d.copy(conferenciaConcluida = concluida) else {
                 val ex = wms.backend.separacao.LoteCompra.exigencias(slug)
-                d.copy(produtosComLote = comLote.sorted(), exigeValidade = ex.validade, exigeFabricacao = ex.fabricacao)
+                d.copy(produtosComLote = comLote.sorted(), exigeValidade = ex.validade, exigeFabricacao = ex.fabricacao, conferenciaConcluida = concluida)
             }
         }
     }

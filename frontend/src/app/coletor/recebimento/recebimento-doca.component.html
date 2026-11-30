@@ -317,7 +317,11 @@
         @if (doca()?.decisao?.recusaHabilitada) {
           <button type="button" class="cl-botao cl-botao--contorno" (click)="abrirRecusa()">Recusar carga</button>
         }
-        <button type="button" class="cl-botao rd-principal" (click)="conferir()">Conferir paletes</button>
+        @if (doca()?.conferenciaConcluida) {
+          <button type="button" class="cl-botao rd-principal" disabled>Conferência finalizada</button>
+        } @else {
+          <button type="button" class="cl-botao rd-principal" (click)="conferir()">Conferir paletes</button>
+        }
       }
       @case ('recusa') {
         <button type="button" class="cl-botao cl-botao--contorno" (click)="voltar()">Cancelar</button>

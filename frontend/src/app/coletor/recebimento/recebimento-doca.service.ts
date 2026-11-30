@@ -119,6 +119,7 @@ export interface Doca {
   produtosComLote?: number[];
   exigeValidade?: boolean;
   exigeFabricacao?: boolean;
+  conferenciaConcluida?: boolean;
 }
 
 export interface LinhaLote {
