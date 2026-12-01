@@ -1,157 +1,246 @@
-/* Login em duas colunas: caixa do formulário à esquerda (coluna estreita), foto de expedição à direita.
-   Abaixo de 900px a foto sai e o formulário fica centralizado (tablet/coletor). */
+/* Login: painel do formulário em altura total à esquerda (marca no topo, formulário no meio, ajuda no rodapé) e foto
+   de doca à direita com legenda. Abaixo de 960px só o painel (tablet/coletor). */
 .oq-login-page {
   display: grid;
-  grid-template-columns: 440px 1fr;
+  grid-template-columns: minmax(440px, 520px) 1fr;
   min-height: 100vh;
-  background: var(--oq-bg-page);
+  background: var(--oq-surface);
 }
 
-.oq-login-lado {
+/* ---------- painel ---------- */
+.oq-login-painel {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 24px;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: 40px 64px 32px;
+  background: var(--oq-surface);
   border-right: 1px solid var(--oq-border);
 }
 
-.oq-login-foto {
-  background: url('/assets/login/expedicao-doca.webp') center 60% / cover no-repeat;
-  background-color: var(--oq-surface-2);
-}
-
-/* No escuro a foto (clara, de dia) ofusca ao lado do formulário — escurece de leve. */
-:host-context([data-theme='dark']) .oq-login-foto {
-  filter: brightness(0.72);
-}
-
-.oq-login-card {
+.oq-login-marca {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  max-width: 340px;
-  padding: 28px 28px 32px;
-  background: var(--oq-surface);
-  border: 1px solid var(--oq-border);
-  border-radius: var(--oq-radius-block);
+  align-items: center;
+  gap: 10px;
 }
 
-.oq-login-brand {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--oq-border);
+.oq-login-marca__barra {
+  width: 4px;
+  height: 22px;
+  background: var(--oq-brand);
 }
 
-.oq-login-produto {
+.oq-login-marca__nome {
   font-family: var(--oq-font-display);
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 600;
   color: var(--oq-text-primary);
 }
 
-.oq-login-sub {
+.oq-login-conteudo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 380px;
+  padding: 48px 0;
+}
+
+.oq-login-titulo {
+  margin: 0;
+  font-family: var(--oq-font-display);
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--oq-text-primary);
+}
+
+.oq-login-subtitulo {
+  margin: 8px 0 32px;
   font-family: var(--oq-font-body);
-  font-size: 13px;
+  font-size: 15px;
+  line-height: 1.45;
   color: var(--oq-text-secondary);
 }
 
+/* Abas sublinhadas (não pílula): leitura mais limpa, aba ativa em cor de marca. */
 .oq-login-abas {
   display: flex;
-  gap: 4px;
-  padding: 3px;
-  background: var(--oq-bg-page);
-  border-radius: var(--oq-radius-block);
+  gap: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--oq-border);
 }
 
 .oq-login-aba {
-  flex: 1;
-  border: 1px solid transparent;
-  border-radius: var(--oq-radius-input);
+  position: relative;
+  border: none;
   background: transparent;
-  padding: 8px;
+  padding: 0 0 12px;
   font-family: var(--oq-font-body);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--oq-text-secondary);
   cursor: pointer;
 
-  &:hover:not(.oq-login-aba--ativa) {
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: transparent;
+  }
+
+  &:hover {
     color: var(--oq-text-primary);
   }
 
   &:focus-visible {
     outline: 2px solid var(--oq-brand-accent);
-    outline-offset: 1px;
+    outline-offset: 4px;
   }
 
   &--ativa {
-    background: var(--oq-surface);
-    border-color: var(--oq-border);
     color: var(--oq-text-primary);
     font-weight: 600;
+
+    &::after {
+      background: var(--oq-brand);
+    }
   }
 }
 
+/* ---------- formulário ---------- */
 .oq-login-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
-.oq-login-field {
+.oq-login-campo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 
   input {
+    height: 46px;
+    border: 1px solid var(--oq-border);
+    border-radius: var(--oq-radius-block);
+    background: var(--oq-surface);
+    padding: 0 14px;
+    font-family: var(--oq-font-body);
+    font-size: 15px;
+    color: var(--oq-text-primary);
+    transition: border-color 0.12s;
+
+    &::placeholder {
+      color: var(--oq-text-secondary);
+      opacity: 0.7;
+    }
+
+    &:hover {
+      border-color: var(--oq-border-strong);
+    }
+
+    &:focus {
+      outline: none;
+      border-color: var(--oq-brand-accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--oq-brand-accent) 22%, transparent);
+    }
+  }
+}
+
+.oq-login-rotulo {
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oq-text-primary);
+}
+
+/* Área de leitura do crachá: o input fica por cima (transparente) — tocar em qualquer ponto foca o campo e o leitor
+   digita nele; os dígitos aparecem mascarados na linha de baixo. */
+.oq-login-leitor {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--oq-border-strong);
+  border-radius: var(--oq-radius-block);
+  background: var(--oq-surface-2);
+  cursor: text;
+
+  &:focus-within {
+    border-color: var(--oq-brand-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oq-brand-accent) 22%, transparent);
+  }
+
+  &--ocupado {
+    opacity: 0.6;
+  }
+
+  input {
+    grid-column: 1 / -1;
     height: 40px;
     border: 1px solid var(--oq-border);
     border-radius: var(--oq-radius-input);
     background: var(--oq-surface);
     padding: 0 12px;
-    font-family: var(--oq-font-body);
-    font-size: 14px;
+    font-family: var(--oq-font-mono);
+    font-size: 16px;
+    letter-spacing: 0.2em;
     color: var(--oq-text-primary);
 
-    &::placeholder {
-      color: var(--oq-text-secondary);
-    }
-
     &:focus {
-      outline: 2px solid var(--oq-brand-accent);
-      outline-offset: 1px;
+      outline: none;
     }
-
-    &:disabled {
-      opacity: 0.6;
-    }
-  }
-
-  /* Campo de bipagem: mesma ênfase do campo de código de barras da conferência. */
-  .oq-login-input-cracha {
-    border-color: var(--oq-border-strong);
-    font-family: var(--oq-font-mono);
-    letter-spacing: 0.08em;
   }
 }
 
-.oq-login-label {
+.oq-login-leitor__icone {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--oq-radius-block);
+  background: var(--oq-brand);
+  color: var(--oq-brand-ink);
+}
+
+.oq-login-leitor__texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-family: var(--oq-font-body);
   font-size: 13px;
-  font-weight: 500;
-  color: var(--oq-text-primary);
+  color: var(--oq-text-secondary);
+
+  strong {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--oq-text-primary);
+  }
 }
 
 .oq-login-erro {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--oq-critical-foreground);
+  background: var(--oq-critical-soft);
   font-family: var(--oq-font-body);
   font-size: 13px;
+  line-height: 1.4;
   color: var(--oq-critical-foreground);
-  background: var(--oq-critical-soft);
-  border-radius: var(--oq-radius-input);
-  padding: 8px 10px;
+
+  oq-icon {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 }
 
 .oq-login-btn {
@@ -159,16 +248,17 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  margin-top: 4px;
+  height: 46px;
+  margin-top: 6px;
   border: none;
-  border-radius: var(--oq-radius-input);
+  border-radius: var(--oq-radius-block);
   background: var(--oq-brand);
   color: var(--oq-brand-ink);
   font-family: var(--oq-font-body);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.12s;
 
   &:hover:not(:disabled) {
     background: var(--oq-brand-hover);
@@ -180,21 +270,93 @@
   }
 
   &:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
     cursor: not-allowed;
   }
 }
 
-@media (max-width: 899px) {
+.oq-login-rodape {
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  color: var(--oq-text-secondary);
+}
+
+/* ---------- foto ---------- */
+.oq-login-foto {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 56px;
+  background: url('/assets/login/expedicao-doca.webp') center 62% / cover no-repeat;
+  background-color: #1d1a24;
+
+  /* Véu escuro uniforme (sem degradê): dá contraste à legenda e puxa a foto para o tom da marca. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(24, 16, 44, 0.42);
+  }
+}
+
+.oq-login-foto__legenda {
+  position: relative;
+  max-width: 460px;
+  color: #fff;
+
+  p {
+    margin: 10px 0 0;
+    font-family: var(--oq-font-display);
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.oq-login-foto__rotulo {
+  display: inline-block;
+  padding: 4px 10px;
+  background: var(--oq-brand);
+  color: var(--oq-brand-ink);
+  font-family: var(--oq-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---------- responsivo ---------- */
+@media (max-width: 959px) {
   .oq-login-page {
     grid-template-columns: 1fr;
   }
 
-  .oq-login-lado {
+  .oq-login-painel {
+    align-items: center;
+    padding: 32px 24px;
     border-right: none;
+  }
+
+  .oq-login-marca {
+    align-self: stretch;
+    max-width: 380px;
+    margin: 0 auto;
+    width: 100%;
   }
 
   .oq-login-foto {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .oq-login-titulo {
+    font-size: 26px;
+  }
+
+  .oq-login-conteudo {
+    padding: 32px 0;
   }
 }
