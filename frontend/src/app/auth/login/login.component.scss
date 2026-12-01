@@ -22,23 +22,6 @@
   border-left: 1px solid var(--oq-border);
 }
 
-/* Faixa de topo igual ao cabeçalho do sistema (só o produto, sem nome do cliente). */
-.oq-login-topo {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 56px;
-  padding: 0 28px;
-  border-bottom: 1px solid var(--oq-border);
-}
-
-.oq-login-topo__produto {
-  font-family: var(--oq-font-display);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--oq-text-primary);
-}
-
 .oq-login-conteudo {
   flex: 1;
   display: flex;
@@ -191,6 +174,53 @@
   }
 }
 
+/* Senha com botão Mostrar/Ocultar dentro do campo. */
+.oq-login-senha {
+  position: relative;
+  display: flex;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding-right: 76px;
+  }
+}
+
+.oq-login-senha__ver {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 12px;
+  border: none;
+  border-left: 1px solid var(--oq-border);
+  background: transparent;
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--oq-brand-text);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--oq-surface-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: -2px;
+  }
+}
+
+.oq-login-caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--oq-warning-foreground);
+}
+
 .oq-login-erro {
   display: flex;
   align-items: flex-start;
@@ -248,6 +278,8 @@
   height: 44px;
   padding: 0 28px;
   border-top: 1px solid var(--oq-border);
+  justify-content: space-between;
+  gap: 12px;
   font-family: var(--oq-font-mono);
   font-size: 12px;
   color: var(--oq-text-secondary);
@@ -275,7 +307,6 @@
 }
 
 @media (max-width: 480px) {
-  .oq-login-topo,
   .oq-login-rodape {
     padding: 0 20px;
   }

@@ -4,12 +4,26 @@ import { Router } from '@angular/router';
 import { AuthService } from '../auth.service';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
 import { OqIconComponent } from '../../shared/icons/oq-icon.component';
+import { HttpErrorResponse } from '@angular/common/http';
+import { VERSAO } from '../../shared/app-header/versao.gerada';
 
 const CHAVE_TENANT = 'wms_tenant_slug';
 /** Este deploy só serve o tenant negri — sem seletor de tenant nem dependência do cache do navegador pro login por crachá. */
 const TENANT_PADRAO = 'negri';
 
 type AbaLogin = 'senha' | 'cracha';
+
+/** Preferências DO APARELHO (não da sessão — o logout não apaga): última aba usada e último e-mail que entrou. */
+const CHAVE_ABA = 'wms_login_aba';
+const CHAVE_EMAIL = 'wms_login_email';
+
+/** Diferencia "servidor fora/sem rede" de credencial errada — antes tudo virava "Falha ao entrar". */
+function mensagemErro(err: unknown, padrao: string): string {
+  const e = err as HttpErrorResponse;
+  if (e?.status === 0) return 'Sem conexão com o servidor. Verifique a rede e tente de novo.';
+  if (e?.status >= 500) return 'Servidor indisponível no momento. Tente de novo em instantes.';
+  return e?.error?.erro ?? padrao;
+}
 
 @Component({
   selector: 'app-login',
@@ -23,12 +37,16 @@ export class LoginComponent implements AfterViewInit {
   private readonly router = inject(Router);
 
   @ViewChild('inputCracha') private inputCracha?: ElementRef<HTMLInputElement>;
+  @ViewChild('inputSenha') private inputSenha?: ElementRef<HTMLInputElement>;
 
-  readonly aba = signal<AbaLogin>('senha');
+  readonly aba = signal<AbaLogin>(localStorage.getItem(CHAVE_ABA) === 'cracha' ? 'cracha' : 'senha');
 
-  email = '';
+  email = localStorage.getItem(CHAVE_EMAIL) ?? '';
   senha = '';
   carregando = signal(false);
+  readonly mostrarSenha = signal(false);
+  readonly capsLock = signal(false);
+  readonly versao = VERSAO.numero === 'dev' ? 'versão de desenvolvimento' : `v${VERSAO.numero}`;
   erro = signal<string | null>(null);
 
   readonly tenantSlug = localStorage.getItem(CHAVE_TENANT) ?? TENANT_PADRAO;
@@ -50,12 +68,21 @@ export class LoginComponent implements AfterViewInit {
 
   ngAfterViewInit(): void {
     if (this.aba() === 'cracha') this.focarCracha();
+    // E-mail lembrado: o cursor já vai para a senha.
+    else if (this.email) setTimeout(() => this.inputSenha?.nativeElement.focus());
   }
 
   trocarAba(aba: AbaLogin): void {
     this.aba.set(aba);
+    localStorage.setItem(CHAVE_ABA, aba);
+    this.capsLock.set(false);
     this.erro.set(null);
     if (aba === 'cracha') setTimeout(() => this.focarCracha());
+  }
+
+  /** Caps Lock ligado no campo de senha (o teclado do tablet nem sempre mostra). */
+  verificarCapsLock(ev: KeyboardEvent): void {
+    if (typeof ev.getModifierState === 'function') this.capsLock.set(ev.getModifierState('CapsLock'));
   }
 
   private focarCracha(): void {
@@ -69,12 +96,13 @@ export class LoginComponent implements AfterViewInit {
 
     this.auth.login(this.email, this.senha).subscribe({
       next: () => {
+        localStorage.setItem(CHAVE_EMAIL, this.email.trim());
         this.carregando.set(false);
         this.router.navigate([this.auth.usuario()?.perfil === 'TV' ? '/tv' : '/fila-tarefas']);
       },
       error: (err) => {
         this.carregando.set(false);
-        this.erro.set(err?.error?.erro ?? 'Falha ao entrar.');
+        this.erro.set(mensagemErro(err, 'Falha ao entrar.'));
       },
     });
   }
@@ -94,7 +122,7 @@ export class LoginComponent implements AfterViewInit {
       error: (err) => {
         this.crachaoCodigo = '';
         this.carregando.set(false);
-        this.erro.set(err?.error?.erro ?? 'Crachá não reconhecido.');
+        this.erro.set(mensagemErro(err, 'Crachá não reconhecido.'));
         this.focarCracha();
       },
     });
