@@ -182,9 +182,9 @@
 }
 
 .oq-pagination__page--active {
-  background: var(--oq-text-primary);
-  border-color: var(--oq-text-primary);
-  color: var(--oq-surface);
+  background: var(--oq-brand);
+  border-color: var(--oq-brand);
+  color: var(--oq-brand-ink);
 }
 
 
@@ -262,8 +262,8 @@
 }
 
 .oq-toolbar__pill--active {
-  background: var(--oq-text-primary);
-  color: var(--oq-surface);
+  background: var(--oq-brand);
+  color: var(--oq-brand-ink);
 }
 
 .oq-toolbar__pills--tipo-sep { margin-left: 4px; }

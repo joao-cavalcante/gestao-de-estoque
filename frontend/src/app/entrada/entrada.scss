@@ -103,7 +103,7 @@
   &:hover:not(.en-filtro--ativo) { color: var(--oq-text-primary); }
 }
 
-.en-filtro--ativo { background: var(--oq-text-primary); color: var(--oq-surface); }
+.en-filtro--ativo { background: var(--oq-brand); color: var(--oq-brand-ink); }
 .en-filtro:disabled { cursor: not-allowed; opacity: 0.6; }
 
 .en-filtro__breve {
