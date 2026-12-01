@@ -112,21 +112,8 @@
   font-weight: 400;
 }
 
-.en-link-liberacao {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-  font-family: var(--oq-font-body);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--oq-warning-foreground);
-  text-decoration: none;
-
-  &:hover { text-decoration: underline; }
-
-  @media (max-width: 639px) { margin-left: 0; }
-}
+/* Etiquetas de palete no canto direito da barra (01/12/2026). */
+.en-rolo { margin-left: auto; }
 .en-filtro--alerta:not(.en-filtro--ativo) .en-filtro__qtd { background: var(--oq-attention); color: #fff; }
 
 .en-filtro__qtd {

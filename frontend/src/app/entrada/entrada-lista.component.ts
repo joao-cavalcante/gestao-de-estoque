@@ -1,7 +1,7 @@
 import { RoloEtiquetasBotaoComponent } from '../etiqueta-palete/rolo/rolo-etiquetas-botao.component';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { OqIconComponent } from '../shared/icons/oq-icon.component';
 import { OqSkeletonComponent } from '../shared/oq-skeleton/oq-skeleton.component';
@@ -43,7 +43,7 @@ const ORDEM: Record<SituacaoRecebimento, number> = {
 @Component({
   selector: 'app-entrada-lista',
   standalone: true,
-  imports: [FormsModule, RouterLink, OqIconComponent, OqSkeletonComponent, RoloEtiquetasBotaoComponent],
+  imports: [FormsModule, OqIconComponent, OqSkeletonComponent, RoloEtiquetasBotaoComponent],
   templateUrl: './entrada-lista.component.html',
   styleUrl: './entrada.scss',
 })
@@ -80,7 +80,6 @@ export class EntradaListaComponent implements OnInit, OnDestroy {
   readonly busca = signal('');
 
   readonly aReceber = computed(() => this.recebimentos().filter((r) => EM_ABERTO.includes(r.situacao)));
-  readonly aguardandoLiberacao = computed(() => this.recebimentos().filter((r) => r.situacao === 'aguardando_liberacao').length);
 
   readonly visiveis = computed(() => {
     const termo = this.busca().trim().toLowerCase();

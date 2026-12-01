@@ -24,7 +24,6 @@
           Armazenagem <span class="en-filtro__qtd">{{ pendentesArmazenagem() }}</span>
         </button>
       </div>
-      <oq-rolo-etiquetas />
       <label class="en-busca">
         <oq-icon name="search" [size]="14" />
         <input
@@ -36,12 +35,7 @@
           (ngModelChange)="busca.set($event)"
         />
       </label>
-      @if (aguardandoLiberacao() > 0) {
-        <a class="en-link-liberacao" routerLink="/liberacoes">
-          {{ aguardandoLiberacao() }} {{ aguardandoLiberacao() === 1 ? 'conferida aguardando' : 'conferidas aguardando' }} liberação
-          <oq-icon name="chevron-right" [size]="13" />
-        </a>
-      }
+      <oq-rolo-etiquetas class="en-rolo" alinhar="direita" />
     </div>
   </header>
 
