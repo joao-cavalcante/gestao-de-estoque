@@ -30,13 +30,10 @@
                               (que inverte no tema escuro e quebraria o contraste) */
 
   /* Alerta crítico (SLA estourado, item não localizado, divergência confirmada) */
-  --oq-critical: #B42318;
 
   /* Alerta de atenção/warning (prioridade alta, divergência a confirmar, lote a confirmar) */
-  --oq-attention: #C2760C;
 
   /* Sucesso (item ok, conferido sem divergência) */
-  --oq-success: #4B6355;
   --oq-status-done: var(--oq-success); /* ícone de status do card, quando concluído */
 
   /* Raio — sistema é quase reto, cards não têm nenhum arredondamento */
@@ -70,35 +67,40 @@
   --oq-text-secondary: #686572; /* única cor "muted" do sistema — não existe um 3º tom mais claro (4,8:1 no fundo) */
 
   /* Ícone de status do card */
-  --oq-status-idle: #75727E;   /* aguardando */
-  --oq-status-active: #403E46; /* andamento */
+  --oq-status-idle: var(--oq-neutral);   /* aguardando */
+  --oq-status-active: var(--oq-info); /* andamento */
 
-  --oq-critical-bg: #FDECEB;     /* tela Fila de Tarefas */
+  --oq-critical-bg: var(--oq-critical-soft);     /* tela Fila de Tarefas */
   --oq-critical-foreground: #7A1610;
-  --oq-critical-soft: #FEE4E2;   /* tela Conferência — hex própria da referência, ligeiramente diferente de critical-bg */
+  --oq-critical-soft: #FEE4E2;   /* fundo crítico único (critical-bg aponta para ele) */
 
-  --oq-warning-foreground: #7A4A08;
+  --oq-warning-foreground: #7A3E06;
   --oq-warning-soft: #FEF3C7;
   /* Recontagem — cor própria na etiqueta de status (não repete o azul do aguardando, o âmbar do andamento
      nem o roxo da marca — era violeta até a marca virar roxa). */
-  --oq-recontagem: #0E7490;
-  --oq-recontagem-foreground: #155E75;
-  --oq-aguardando: #3D6B94;
-  --oq-aguardando-foreground: #2C5378;
-  --oq-concluido: #2E7D4F;
-  --oq-concluido-foreground: #1F5C39;
+  --oq-recontagem: var(--oq-info);
+  --oq-recontagem-foreground: var(--oq-info-foreground);
+  --oq-aguardando: var(--oq-neutral);
+  --oq-aguardando-foreground: var(--oq-neutral-foreground);
+  --oq-concluido: var(--oq-success);
+  --oq-concluido-foreground: var(--oq-success-foreground);
   /* Etiquetas da fila que antes repetiam cor de outra: aguardando carregamento, carregado, NF pendente. */
-  --oq-carregar: #8B5E34;
-  --oq-carregar-foreground: #6B4423;
-  --oq-carregado: #4D7C0F;
-  --oq-carregado-foreground: #3F6212;
-  --oq-nf-pendente: #475569;
-  --oq-nf-pendente-foreground: #334155;
-
-  --oq-success-foreground: #2F4137;
-  --oq-success-soft: #E4EAE6;
+  --oq-carregar: var(--oq-attention);
+  --oq-carregar-foreground: var(--oq-warning-foreground);
+  --oq-carregado: var(--oq-success);
+  --oq-carregado-foreground: var(--oq-success-foreground);
+  --oq-nf-pendente: var(--oq-neutral);
+  --oq-nf-pendente-foreground: var(--oq-neutral-foreground);
 
   --oq-brand-text: var(--oq-brand); /* marca como texto/ícone sobre superfície neutra (não sobre fundo de marca — ver --oq-brand-ink) */
+  /* Paleta de status em 5 famílias (01/12/2026): forte (ícone/borda) · foreground (texto) · soft (fundo).
+     Cada fase usa a família + ícone + texto — nunca só a cor. Tokens antigos por fase apontam para cá. */
+  --oq-neutral: #64748B;  --oq-neutral-foreground: #475569;  --oq-neutral-soft: #F1F5F9;
+  --oq-info: #2563A6;     --oq-info-foreground: #1E4E85;     --oq-info-soft: #E6EEF8;
+  --oq-attention: #B45309;                                   /* âmbar: precisa de alguém agora */
+  --oq-success: #15803D;  --oq-success-foreground: #166534;  --oq-success-soft: #E3F3E8;
+  --oq-critical: #B42318;
+
 }
 
 /* ---------- Tema escuro ---------- */
@@ -119,8 +121,8 @@
   --oq-text-secondary: #A8A6B0;
 
   /* Ícone de status do card — cinzas claros o bastante pra não sumir sobre --oq-surface escura */
-  --oq-status-idle: #8A8792;
-  --oq-status-active: #C8C6CD;
+  --oq-status-idle: var(--oq-neutral);
+  --oq-status-active: var(--oq-info);
 
   /* Marca no escuro: o roxo #3D2C6B quase não se separava do fundo (1,5:1) e o acento #5B47A0 (ícone ativo, foco)
      ficava em 2,5:1. Mesma família, um degrau mais clara; texto sobre a marca continua --oq-brand-ink. */
@@ -130,31 +132,35 @@
 
   /* Fundos tonalizados de alerta: versão escura/saturada da mesma cor (não a
      tinta pastel do tema claro), com foreground claro pra manter contraste. */
-  --oq-critical-bg: #3A1613;
+  --oq-critical-bg: var(--oq-critical-soft);
   --oq-critical-foreground: #F4B7B0;
   --oq-critical-soft: #33120F;
 
-  --oq-warning-foreground: #F0C989;
+  --oq-warning-foreground: #FCD9A0;
   --oq-warning-soft: #33230A;
-  --oq-recontagem: #22A5C4;
-  --oq-recontagem-foreground: #A5E4F3;
-  --oq-aguardando: #6B9BD1;
-  --oq-aguardando-foreground: #A8C8EC;
-  --oq-concluido: #4CAF7A;
-  --oq-concluido-foreground: #9FD9B6;
-  --oq-carregar: #D4A373;
-  --oq-carregar-foreground: #EBD2B4;
-  --oq-carregado: #A3CF4A;
-  --oq-carregado-foreground: #D4EDA2;
-  --oq-nf-pendente: #94A3B8;
-  --oq-nf-pendente-foreground: #CBD5E1;
-
-  --oq-success-foreground: #A9C2B2;
-  --oq-success-soft: #1C2620;
+  --oq-recontagem: var(--oq-info);
+  --oq-recontagem-foreground: var(--oq-info-foreground);
+  --oq-aguardando: var(--oq-neutral);
+  --oq-aguardando-foreground: var(--oq-neutral-foreground);
+  --oq-concluido: var(--oq-success);
+  --oq-concluido-foreground: var(--oq-success-foreground);
+  --oq-carregar: var(--oq-attention);
+  --oq-carregar-foreground: var(--oq-warning-foreground);
+  --oq-carregado: var(--oq-success);
+  --oq-carregado-foreground: var(--oq-success-foreground);
+  --oq-nf-pendente: var(--oq-neutral);
+  --oq-nf-pendente-foreground: var(--oq-neutral-foreground);
 
   /* --oq-brand (#3D2C6B) como texto direto sobre superfície escura some —
      precisa de um tom mais claro da mesma família roxa pra continuar legível. */
   --oq-brand-text: #B3A4E6;
+  /* Paleta de status em 5 famílias — versões para o escuro (mais claras, fundos baixos). */
+  --oq-neutral: #94A3B8;  --oq-neutral-foreground: #CBD5E1;  --oq-neutral-soft: #1C2129;
+  --oq-info: #60A5FA;     --oq-info-foreground: #BFDBFE;     --oq-info-soft: #14213A;
+  --oq-attention: #F59E0B;
+  --oq-success: #4ADE80;  --oq-success-foreground: #BBF7D0;  --oq-success-soft: #12261A;
+  --oq-critical: #F87171;
+
 }
 
 * {
