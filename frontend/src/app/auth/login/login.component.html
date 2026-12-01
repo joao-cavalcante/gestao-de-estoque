@@ -1,116 +1,109 @@
 <!--
-  Login (01/12/2026, 3ª versão): foto da doca ocupando a tela e painel do formulário à direita, com cara de terminal
-  do sistema (sem título de marketing nem legenda na foto). Identidade igual ao cabeçalho: "Torre de Operação | UNIDADE".
-  Foto: Matthew Jackson / Pexels (Licença Pexels, uso livre) — src/assets/login/expedicao-doca.webp.
+  Login (01/12/2026, 4ª versão): foto do estoque (corredor de porta-paletes) em tela cheia, clareada, sem nome de cliente, e o formulário
+  numa caixa à direita por cima dela. Marca no canto superior esquerdo e data/hora no inferior, sobre a foto.
+  Foto: Pexels nº 4483610 (Licença Pexels, uso livre) — src/assets/login/estoque-corredor.webp.
 -->
-<div class="oq-login-page">
-  <div class="oq-login-foto" aria-hidden="true"></div>
+<!-- Login sempre no tema claro (pedido do usuário, 01/12/2026), qualquer que seja o tema do sistema. -->
+<div class="oq-login-page" data-theme="light">
+  <header class="oq-login-marca">
+    <span class="oq-login-marca__produto">Torre de Operação</span>
+  </header>
 
-  <main class="oq-login-painel">
-    <header class="oq-login-topo">
-      <span class="oq-login-topo__produto">Torre de Operação</span>
-      <span class="oq-login-topo__sep" aria-hidden="true"></span>
-      <span class="oq-login-topo__unidade">{{ tenantSlug.toUpperCase() }}</span>
-    </header>
+  <main class="oq-login-caixa">
+    <h1 class="oq-login-titulo">Entrar</h1>
 
-    <div class="oq-login-conteudo">
-      <h1 class="oq-login-titulo">Entrar</h1>
-
-      <div class="oq-login-abas" role="tablist" aria-label="Forma de acesso">
-        <button
-          type="button"
-          role="tab"
-          class="oq-login-aba"
-          [class.oq-login-aba--ativa]="aba() === 'senha'"
-          [attr.aria-selected]="aba() === 'senha'"
-          (click)="trocarAba('senha')"
-        >
-          <oq-icon name="user" [size]="15" />
-          E-mail e senha
-        </button>
-        <button
-          type="button"
-          role="tab"
-          class="oq-login-aba"
-          [class.oq-login-aba--ativa]="aba() === 'cracha'"
-          [attr.aria-selected]="aba() === 'cracha'"
-          (click)="trocarAba('cracha')"
-        >
-          <oq-icon name="badge" [size]="15" />
-          Crachá
-        </button>
-      </div>
-
-      @if (aba() === 'senha') {
-        <form class="oq-login-form" (ngSubmit)="entrar()">
-          <label class="oq-login-campo">
-            <span class="oq-login-rotulo">E-mail</span>
-            <input type="email" name="email" [(ngModel)]="email" autocomplete="username" required />
-          </label>
-
-          <label class="oq-login-campo">
-            <span class="oq-login-rotulo">Senha</span>
-            <input type="password" name="senha" [(ngModel)]="senha" autocomplete="current-password" required />
-          </label>
-
-          @if (erro()) {
-            <div class="oq-login-erro" role="alert">
-              <oq-icon name="circle-alert" [size]="15" />
-              <span>{{ erro() }}</span>
-            </div>
-          }
-
-          <button type="submit" class="oq-login-btn" [disabled]="carregando()">
-            @if (carregando()) {
-              <oq-spinner [size]="15" />
-              Entrando…
-            } @else {
-              Entrar
-            }
-          </button>
-        </form>
-      } @else {
-        <form class="oq-login-form" (ngSubmit)="entrarComCracha()">
-          <label class="oq-login-campo">
-            <span class="oq-login-rotulo">Código do crachá</span>
-            <span class="oq-login-bipe">
-              <oq-icon name="barcode" [size]="20" />
-              <!-- Leitor ou teclado (físico/virtual) — sem inputmode="none", que escondia o teclado do tablet. -->
-              <input
-                #inputCracha
-                type="password"
-                name="crachaoCodigo"
-                [(ngModel)]="crachaoCodigo"
-                [disabled]="carregando()"
-                autocomplete="off"
-                placeholder="Bipe ou digite"
-                (keydown.enter)="$event.preventDefault(); entrarComCracha()"
-                (keydown.tab)="$event.preventDefault(); entrarComCracha()"
-              />
-            </span>
-          </label>
-
-          @if (erro()) {
-            <div class="oq-login-erro" role="alert">
-              <oq-icon name="circle-alert" [size]="15" />
-              <span>{{ erro() }}</span>
-            </div>
-          }
-
-          <button type="submit" class="oq-login-btn" [disabled]="carregando() || !crachaoCodigo.trim()">
-            @if (carregando()) {
-              <oq-spinner [size]="15" />
-              Entrando…
-            } @else {
-              Entrar
-            }
-          </button>
-        </form>
-      }
+    <div class="oq-login-abas" role="tablist" aria-label="Forma de acesso">
+      <button
+        type="button"
+        role="tab"
+        class="oq-login-aba"
+        [class.oq-login-aba--ativa]="aba() === 'senha'"
+        [attr.aria-selected]="aba() === 'senha'"
+        (click)="trocarAba('senha')"
+      >
+        <oq-icon name="user" [size]="15" />
+        E-mail e senha
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="oq-login-aba"
+        [class.oq-login-aba--ativa]="aba() === 'cracha'"
+        [attr.aria-selected]="aba() === 'cracha'"
+        (click)="trocarAba('cracha')"
+      >
+        <oq-icon name="badge" [size]="15" />
+        Crachá
+      </button>
     </div>
 
-    <footer class="oq-login-rodape">
-      <span>{{ dataHora() }}</span>
-    </footer>
+    @if (aba() === 'senha') {
+      <form class="oq-login-form" (ngSubmit)="entrar()">
+        <label class="oq-login-campo">
+          <span class="oq-login-rotulo">E-mail</span>
+          <input type="email" name="email" [(ngModel)]="email" autocomplete="username" required />
+        </label>
+
+        <label class="oq-login-campo">
+          <span class="oq-login-rotulo">Senha</span>
+          <input type="password" name="senha" [(ngModel)]="senha" autocomplete="current-password" required />
+        </label>
+
+        @if (erro()) {
+          <div class="oq-login-erro" role="alert">
+            <oq-icon name="circle-alert" [size]="15" />
+            <span>{{ erro() }}</span>
+          </div>
+        }
+
+        <button type="submit" class="oq-login-btn" [disabled]="carregando()">
+          @if (carregando()) {
+            <oq-spinner [size]="15" />
+            Entrando…
+          } @else {
+            Entrar
+          }
+        </button>
+      </form>
+    } @else {
+      <form class="oq-login-form" (ngSubmit)="entrarComCracha()">
+        <label class="oq-login-campo">
+          <span class="oq-login-rotulo">Código do crachá</span>
+          <span class="oq-login-bipe">
+            <oq-icon name="barcode" [size]="20" />
+            <!-- Leitor ou teclado (físico/virtual) — sem inputmode="none", que escondia o teclado do tablet. -->
+            <input
+              #inputCracha
+              type="password"
+              name="crachaoCodigo"
+              [(ngModel)]="crachaoCodigo"
+              [disabled]="carregando()"
+              autocomplete="off"
+              placeholder="Bipe ou digite"
+              (keydown.enter)="$event.preventDefault(); entrarComCracha()"
+              (keydown.tab)="$event.preventDefault(); entrarComCracha()"
+            />
+          </span>
+        </label>
+
+        @if (erro()) {
+          <div class="oq-login-erro" role="alert">
+            <oq-icon name="circle-alert" [size]="15" />
+            <span>{{ erro() }}</span>
+          </div>
+        }
+
+        <button type="submit" class="oq-login-btn" [disabled]="carregando() || !crachaoCodigo.trim()">
+          @if (carregando()) {
+            <oq-spinner [size]="15" />
+            Entrando…
+          } @else {
+            Entrar
+          }
+        </button>
+      </form>
+    }
   </main>
+
+  <footer class="oq-login-hora">{{ dataHora() }}</footer>
 </div>

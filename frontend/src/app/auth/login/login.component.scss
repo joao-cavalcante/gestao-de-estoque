@@ -1,74 +1,71 @@
-/* Login: foto da doca à esquerda ocupando a tela, painel do formulário à direita (altura total). Mesmo vocabulário
-   visual das telas da Torre: raio quase zero, bordas finas, rótulo de campo em caixa alta mono, campo de bipagem com
-   borda forte como na conferência, foco com outline (sem brilho). Abaixo de 960px só o painel. */
+/* Login (sempre tema claro): foto do estoque em tela cheia com véu branco; caixa estreita do formulário à direita.
+   Marca (canto superior esquerdo) e data/hora (inferior esquerdo) em texto escuro sobre a foto. Caixa no vocabulário da
+   Torre: raio quase zero, borda fina, rótulos mono em caixa alta, bipagem com borda forte, foco com outline.
+   Até 959px a caixa centraliza; até 480px a foto sai e a caixa ocupa a tela (coletor). */
 .oq-login-page {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr minmax(400px, 460px);
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: auto 1fr auto;
   min-height: 100vh;
-  background: var(--oq-bg-page);
+  padding: 28px clamp(24px, 7vw, 120px) 24px 36px;
+  background: #15121c url('/assets/login/estoque-corredor.webp') center / cover no-repeat;
+  isolation: isolate;
+
+  /* Tema claro: véu branco chapado (sem degradê) clareia a foto; marca e hora em texto escuro. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgba(255, 255, 255, 0.62);
+  }
 }
 
-.oq-login-foto {
-  background: url('/assets/login/expedicao-doca.webp') center 62% / cover no-repeat;
-  background-color: #1d1a24;
-}
-
-:host-context([data-theme='dark']) .oq-login-foto {
-  filter: brightness(0.7);
-}
-
-/* ---------- painel ---------- */
-.oq-login-painel {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-  background: var(--oq-surface);
-  border-left: 1px solid var(--oq-border);
-}
-
-/* Faixa de topo igual ao cabeçalho do sistema: produto | unidade. */
-.oq-login-topo {
+/* ---------- sobre a foto ---------- */
+.oq-login-marca {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 56px;
-  padding: 0 32px;
-  border-bottom: 1px solid var(--oq-border);
-}
-
-.oq-login-topo__produto {
-  font-family: var(--oq-font-display);
-  font-size: 15px;
-  font-weight: 600;
   color: var(--oq-text-primary);
 }
 
-.oq-login-topo__sep {
-  width: 1px;
-  height: 16px;
-  background: var(--oq-border);
+.oq-login-marca__produto {
+  font-family: var(--oq-font-display);
+  font-size: 16px;
+  font-weight: 600;
 }
 
-.oq-login-topo__unidade {
+.oq-login-hora {
+  grid-column: 1;
+  grid-row: 3;
+  align-self: end;
   font-family: var(--oq-font-mono);
   font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--oq-text-secondary);
+  font-weight: 500;
+  color: var(--oq-text-primary);
 }
 
-.oq-login-conteudo {
-  flex: 1;
+/* ---------- caixa ---------- */
+.oq-login-caixa {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 40px 32px;
+  padding: 26px 24px 28px;
+  background: var(--oq-surface);
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-block);
+  box-shadow: 0 8px 24px rgba(24, 23, 28, 0.12);
 }
 
 .oq-login-titulo {
-  margin: 0 0 20px;
+  margin: 0 0 18px;
   font-family: var(--oq-font-display);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--oq-text-primary);
 }
@@ -259,46 +256,41 @@
   }
 }
 
-/* Rodapé de status, como a linha "Atualizado às" do cabeçalho. */
-.oq-login-rodape {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 32px;
-  border-top: 1px solid var(--oq-border);
-  font-family: var(--oq-font-mono);
-  font-size: 12px;
-  color: var(--oq-text-secondary);
-}
-
 /* ---------- responsivo ---------- */
 @media (max-width: 959px) {
   .oq-login-page {
     grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 24px;
   }
 
-  .oq-login-foto {
-    display: none;
+  .oq-login-marca,
+  .oq-login-hora {
+    justify-self: start;
   }
 
-  .oq-login-painel {
-    border-left: none;
-  }
-
-  .oq-login-conteudo {
+  .oq-login-caixa {
+    grid-column: 1;
     width: 100%;
-    max-width: 420px;
-    margin: 0 auto;
+    max-width: 360px;
   }
 }
 
+/* Coletor/celular: sem foto, caixa ocupa a tela. */
 @media (max-width: 480px) {
-  .oq-login-topo,
-  .oq-login-rodape {
-    padding: 0 20px;
+  .oq-login-page {
+    padding: 20px 16px;
+    background: var(--oq-surface);
+
+    &::before {
+      display: none;
+    }
   }
 
-  .oq-login-conteudo {
-    padding: 32px 20px;
+
+  .oq-login-caixa {
+    padding: 24px 0;
+    border: none;
+    box-shadow: none;
   }
 }
