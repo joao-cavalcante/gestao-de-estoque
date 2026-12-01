@@ -1,17 +1,37 @@
+/* Login em duas colunas: caixa do formulário à esquerda (coluna estreita), foto de expedição à direita.
+   Abaixo de 900px a foto sai e o formulário fica centralizado (tablet/coletor). */
 .oq-login-page {
+  display: grid;
+  grid-template-columns: 440px 1fr;
+  min-height: 100vh;
+  background: var(--oq-bg-page);
+}
+
+.oq-login-lado {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  background: var(--oq-bg-page);
+  padding: 32px 24px;
+  border-right: 1px solid var(--oq-border);
+}
+
+.oq-login-foto {
+  background: url('/assets/login/expedicao-doca.webp') center 60% / cover no-repeat;
+  background-color: var(--oq-surface-2);
+}
+
+/* No escuro a foto (clara, de dia) ofusca ao lado do formulário — escurece de leve. */
+:host-context([data-theme='dark']) .oq-login-foto {
+  filter: brightness(0.72);
 }
 
 .oq-login-card {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  width: 340px;
-  padding: 32px;
+  gap: 20px;
+  width: 100%;
+  max-width: 340px;
+  padding: 28px 28px 32px;
   background: var(--oq-surface);
   border: 1px solid var(--oq-border);
   border-radius: var(--oq-radius-block);
@@ -19,29 +39,23 @@
 
 .oq-login-brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--oq-border);
 }
 
-.oq-login-logo {
-  display: grid;
-  place-items: center;
-  height: 32px;
-  width: 32px;
-  border-radius: var(--oq-radius-input);
-  background: var(--oq-brand);
-  color: var(--oq-brand-ink);
+.oq-login-produto {
   font-family: var(--oq-font-display);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.oq-login-title {
-  font-family: var(--oq-font-display);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
   color: var(--oq-text-primary);
+}
+
+.oq-login-sub {
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  color: var(--oq-text-secondary);
 }
 
 .oq-login-abas {
@@ -49,25 +63,35 @@
   gap: 4px;
   padding: 3px;
   background: var(--oq-bg-page);
-  border-radius: var(--oq-radius-input);
+  border-radius: var(--oq-radius-block);
 }
 
 .oq-login-aba {
   flex: 1;
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--oq-radius-input);
   background: transparent;
   padding: 8px;
-  font-family: var(--oq-font-display);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--oq-text-secondary);
   cursor: pointer;
 
+  &:hover:not(.oq-login-aba--ativa) {
+    color: var(--oq-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: 1px;
+  }
+
   &--ativa {
     background: var(--oq-surface);
+    border-color: var(--oq-border);
     color: var(--oq-text-primary);
+    font-weight: 600;
   }
 }
 
@@ -80,27 +104,50 @@
 .oq-login-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 
   input {
+    height: 40px;
     border: 1px solid var(--oq-border);
     border-radius: var(--oq-radius-input);
     background: var(--oq-surface);
-    padding: 8px 10px;
-    font-family: var(--oq-font-mono);
-    font-size: 13px;
+    padding: 0 12px;
+    font-family: var(--oq-font-body);
+    font-size: 14px;
     color: var(--oq-text-primary);
+
+    &::placeholder {
+      color: var(--oq-text-secondary);
+    }
 
     &:focus {
       outline: 2px solid var(--oq-brand-accent);
       outline-offset: 1px;
     }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+
+  /* Campo de bipagem: mesma ênfase do campo de código de barras da conferência. */
+  .oq-login-input-cracha {
+    border-color: var(--oq-border-strong);
+    font-family: var(--oq-font-mono);
+    letter-spacing: 0.08em;
   }
 }
 
+.oq-login-label {
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--oq-text-primary);
+}
+
 .oq-login-erro {
-  font-family: var(--oq-font-mono);
-  font-size: 12px;
+  font-family: var(--oq-font-body);
+  font-size: 13px;
   color: var(--oq-critical-foreground);
   background: var(--oq-critical-soft);
   border-radius: var(--oq-radius-input);
@@ -111,24 +158,43 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
+  height: 40px;
+  margin-top: 4px;
   border: none;
   border-radius: var(--oq-radius-input);
   background: var(--oq-brand);
   color: var(--oq-brand-ink);
-  padding: 10px;
-  font-family: var(--oq-font-display);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-family: var(--oq-font-body);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 
   &:hover:not(:disabled) {
     background: var(--oq-brand-hover);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: 2px;
+  }
+
   &:disabled {
     opacity: 0.6;
-    cursor: wait;
+    cursor: not-allowed;
+  }
+}
+
+@media (max-width: 899px) {
+  .oq-login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .oq-login-lado {
+    border-right: none;
+  }
+
+  .oq-login-foto {
+    display: none;
   }
 }
