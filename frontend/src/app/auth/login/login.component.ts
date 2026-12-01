@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth.service';
@@ -33,6 +33,20 @@ export class LoginComponent implements AfterViewInit {
 
   readonly tenantSlug = localStorage.getItem(CHAVE_TENANT) ?? TENANT_PADRAO;
   crachaoCodigo = '';
+
+  /** Data e hora no rodapé do painel (horário do navegador = Brasília na operação). Atualiza a cada 15 s. */
+  private readonly agora = signal(new Date());
+  readonly dataHora = computed(() => {
+    const d = this.agora();
+    const data = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `${data.replace('.', '')} · ${hora}`;
+  });
+
+  constructor() {
+    const timer = setInterval(() => this.agora.set(new Date()), 15_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+  }
 
   ngAfterViewInit(): void {
     if (this.aba() === 'cracha') this.focarCracha();

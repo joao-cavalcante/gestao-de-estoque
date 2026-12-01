@@ -1,10 +1,20 @@
-/* Login: painel do formulário em altura total à esquerda (marca no topo, formulário no meio, ajuda no rodapé) e foto
-   de doca à direita com legenda. Abaixo de 960px só o painel (tablet/coletor). */
+/* Login: foto da doca à esquerda ocupando a tela, painel do formulário à direita (altura total). Mesmo vocabulário
+   visual das telas da Torre: raio quase zero, bordas finas, rótulo de campo em caixa alta mono, campo de bipagem com
+   borda forte como na conferência, foco com outline (sem brilho). Abaixo de 960px só o painel. */
 .oq-login-page {
   display: grid;
-  grid-template-columns: minmax(440px, 520px) 1fr;
+  grid-template-columns: 1fr minmax(400px, 460px);
   min-height: 100vh;
-  background: var(--oq-surface);
+  background: var(--oq-bg-page);
+}
+
+.oq-login-foto {
+  background: url('/assets/login/expedicao-doca.webp') center 62% / cover no-repeat;
+  background-color: #1d1a24;
+}
+
+:host-context([data-theme='dark']) .oq-login-foto {
+  filter: brightness(0.7);
 }
 
 /* ---------- painel ---------- */
@@ -12,28 +22,39 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  padding: 40px 64px 32px;
   background: var(--oq-surface);
-  border-right: 1px solid var(--oq-border);
+  border-left: 1px solid var(--oq-border);
 }
 
-.oq-login-marca {
+/* Faixa de topo igual ao cabeçalho do sistema: produto | unidade. */
+.oq-login-topo {
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 56px;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--oq-border);
 }
 
-.oq-login-marca__barra {
-  width: 4px;
-  height: 22px;
-  background: var(--oq-brand);
-}
-
-.oq-login-marca__nome {
+.oq-login-topo__produto {
   font-family: var(--oq-font-display);
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--oq-text-primary);
+}
+
+.oq-login-topo__sep {
+  width: 1px;
+  height: 16px;
+  background: var(--oq-border);
+}
+
+.oq-login-topo__unidade {
+  font-family: var(--oq-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--oq-text-secondary);
 }
 
 .oq-login-conteudo {
@@ -41,74 +62,58 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  width: 100%;
-  max-width: 380px;
-  padding: 48px 0;
+  padding: 40px 32px;
 }
 
 .oq-login-titulo {
-  margin: 0;
+  margin: 0 0 20px;
   font-family: var(--oq-font-display);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
   color: var(--oq-text-primary);
 }
 
-.oq-login-subtitulo {
-  margin: 8px 0 32px;
-  font-family: var(--oq-font-body);
-  font-size: 15px;
-  line-height: 1.45;
-  color: var(--oq-text-secondary);
-}
-
-/* Abas sublinhadas (não pílula): leitura mais limpa, aba ativa em cor de marca. */
+/* Abas no padrão de pílulas da Torre (container cinza, ativa em superfície). */
 .oq-login-abas {
-  display: flex;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
   margin-bottom: 24px;
-  border-bottom: 1px solid var(--oq-border);
+  padding: 3px;
+  background: var(--oq-bg-page);
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-block);
 }
 
 .oq-login-aba {
-  position: relative;
-  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: var(--oq-radius-input);
   background: transparent;
-  padding: 0 0 12px;
   font-family: var(--oq-font-body);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--oq-text-secondary);
   cursor: pointer;
 
-  &::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -1px;
-    height: 2px;
-    background: transparent;
-  }
-
-  &:hover {
+  &:hover:not(.oq-login-aba--ativa) {
     color: var(--oq-text-primary);
   }
 
   &:focus-visible {
     outline: 2px solid var(--oq-brand-accent);
-    outline-offset: 4px;
+    outline-offset: 1px;
   }
 
   &--ativa {
-    color: var(--oq-text-primary);
+    background: var(--oq-surface);
+    border-color: var(--oq-border);
+    color: var(--oq-brand-text);
     font-weight: 600;
-
-    &::after {
-      background: var(--oq-brand);
-    }
   }
 }
 
@@ -116,112 +121,91 @@
 .oq-login-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .oq-login-campo {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 
   input {
-    height: 46px;
+    height: 42px;
     border: 1px solid var(--oq-border);
-    border-radius: var(--oq-radius-block);
+    border-radius: var(--oq-radius-input);
     background: var(--oq-surface);
-    padding: 0 14px;
+    padding: 0 12px;
     font-family: var(--oq-font-body);
-    font-size: 15px;
+    font-size: 14px;
     color: var(--oq-text-primary);
-    transition: border-color 0.12s;
-
-    &::placeholder {
-      color: var(--oq-text-secondary);
-      opacity: 0.7;
-    }
 
     &:hover {
       border-color: var(--oq-border-strong);
     }
 
     &:focus {
-      outline: none;
-      border-color: var(--oq-brand-accent);
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--oq-brand-accent) 22%, transparent);
+      outline: 2px solid var(--oq-brand-accent);
+      outline-offset: -1px;
+      border-color: transparent;
     }
   }
 }
 
 .oq-login-rotulo {
-  font-family: var(--oq-font-body);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--oq-text-primary);
+  font-family: var(--oq-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oq-text-secondary);
 }
 
-/* Área de leitura do crachá: o input fica por cima (transparente) — tocar em qualquer ponto foca o campo e o leitor
-   digita nele; os dígitos aparecem mascarados na linha de baixo. */
-.oq-login-leitor {
-  position: relative;
-  display: grid;
-  grid-template-columns: auto 1fr;
+/* Campo de bipagem: borda forte e código em mono, como a barra de leitura da conferência. */
+.oq-login-bipe {
+  display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid var(--oq-border-strong);
-  border-radius: var(--oq-radius-block);
-  background: var(--oq-surface-2);
-  cursor: text;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--oq-border-strong);
+  border-radius: var(--oq-radius-input);
+  background: var(--oq-surface);
+  color: var(--oq-text-secondary);
 
   &:focus-within {
-    border-color: var(--oq-brand-accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oq-brand-accent) 22%, transparent);
-  }
-
-  &--ocupado {
-    opacity: 0.6;
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: -1px;
+    border-color: transparent;
+    color: var(--oq-brand-text);
   }
 
   input {
-    grid-column: 1 / -1;
-    height: 40px;
-    border: 1px solid var(--oq-border);
-    border-radius: var(--oq-radius-input);
-    background: var(--oq-surface);
-    padding: 0 12px;
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    border: none;
+    padding: 0;
+    background: transparent;
     font-family: var(--oq-font-mono);
-    font-size: 16px;
-    letter-spacing: 0.2em;
-    color: var(--oq-text-primary);
+    font-size: 17px;
+    letter-spacing: 0.18em;
 
+    &::placeholder {
+      font-family: var(--oq-font-body);
+      font-size: 14px;
+      letter-spacing: 0;
+      color: var(--oq-text-secondary);
+    }
+
+    &:hover,
     &:focus {
       outline: none;
+      border: none;
     }
-  }
-}
 
-.oq-login-leitor__icone {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--oq-radius-block);
-  background: var(--oq-brand);
-  color: var(--oq-brand-ink);
-}
-
-.oq-login-leitor__texto {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--oq-font-body);
-  font-size: 13px;
-  color: var(--oq-text-secondary);
-
-  strong {
-    font-size: 16px;
-    font-weight: 600;
-    color: var(--oq-text-primary);
+    &:disabled {
+      opacity: 0.6;
+    }
   }
 }
 
@@ -229,8 +213,9 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--oq-critical-foreground);
+  padding: 9px 12px;
+  border: 1px solid var(--oq-critical-foreground);
+  border-radius: var(--oq-radius-input);
   background: var(--oq-critical-soft);
   font-family: var(--oq-font-body);
   font-size: 13px;
@@ -248,17 +233,16 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 46px;
-  margin-top: 6px;
+  height: 44px;
+  margin-top: 4px;
   border: none;
-  border-radius: var(--oq-radius-block);
+  border-radius: var(--oq-radius-input);
   background: var(--oq-brand);
   color: var(--oq-brand-ink);
   font-family: var(--oq-font-body);
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.12s;
 
   &:hover:not(:disabled) {
     background: var(--oq-brand-hover);
@@ -275,56 +259,16 @@
   }
 }
 
+/* Rodapé de status, como a linha "Atualizado às" do cabeçalho. */
 .oq-login-rodape {
-  font-family: var(--oq-font-body);
-  font-size: 13px;
-  color: var(--oq-text-secondary);
-}
-
-/* ---------- foto ---------- */
-.oq-login-foto {
-  position: relative;
   display: flex;
-  align-items: flex-end;
-  padding: 56px;
-  background: url('/assets/login/expedicao-doca.webp') center 62% / cover no-repeat;
-  background-color: #1d1a24;
-
-  /* Véu escuro uniforme (sem degradê): dá contraste à legenda e puxa a foto para o tom da marca. */
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: rgba(24, 16, 44, 0.42);
-  }
-}
-
-.oq-login-foto__legenda {
-  position: relative;
-  max-width: 460px;
-  color: #fff;
-
-  p {
-    margin: 10px 0 0;
-    font-family: var(--oq-font-display);
-    font-size: 30px;
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
-  }
-}
-
-.oq-login-foto__rotulo {
-  display: inline-block;
-  padding: 4px 10px;
-  background: var(--oq-brand);
-  color: var(--oq-brand-ink);
+  align-items: center;
+  height: 44px;
+  padding: 0 32px;
+  border-top: 1px solid var(--oq-border);
   font-family: var(--oq-font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
+  color: var(--oq-text-secondary);
 }
 
 /* ---------- responsivo ---------- */
@@ -333,30 +277,28 @@
     grid-template-columns: 1fr;
   }
 
-  .oq-login-painel {
-    align-items: center;
-    padding: 32px 24px;
-    border-right: none;
-  }
-
-  .oq-login-marca {
-    align-self: stretch;
-    max-width: 380px;
-    margin: 0 auto;
-    width: 100%;
-  }
-
   .oq-login-foto {
     display: none;
+  }
+
+  .oq-login-painel {
+    border-left: none;
+  }
+
+  .oq-login-conteudo {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
   }
 }
 
 @media (max-width: 480px) {
-  .oq-login-titulo {
-    font-size: 26px;
+  .oq-login-topo,
+  .oq-login-rodape {
+    padding: 0 20px;
   }
 
   .oq-login-conteudo {
-    padding: 32px 0;
+    padding: 32px 20px;
   }
 }
