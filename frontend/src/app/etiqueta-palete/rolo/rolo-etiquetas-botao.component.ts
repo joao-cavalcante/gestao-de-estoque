@@ -71,7 +71,7 @@ import { OqIconComponent } from '../../shared/icons/oq-icon.component';
         <div class="re-acoes">
           <button type="button" class="re-acao" (click)="fechar()">Cancelar</button>
           <button type="submit" class="re-acao re-acao--principal" [disabled]="ocupado()">
-            {{ ocupado() ? 'Gerando…' : 'Imprimir ' + (qtdValida() ? qtdInteira() + ' ' : '') + (qtdInteira() === 1 ? 'etiqueta' : 'etiquetas') }}
+            {{ ocupado() ? 'Gerando…' : 'Imprimir etiqueta(s)' }}
           </button>
         </div>
       </form>
