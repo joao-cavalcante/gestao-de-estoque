@@ -1,16 +1,25 @@
 <div class="oq-page pf">
   <header class="oq-page__header pf-topo">
-    <h1 class="pf-titulo"><oq-icon name="balanca" [size]="20" /> Pesagem</h1>
-    <oq-rolo-etiquetas />
-    <label class="pf-balanca">
-      Balança
-      <select [ngModel]="balancaId" (ngModelChange)="trocarBalanca($event)">
-        <option [ngValue]="null">Sem balança (digitar)</option>
-        @for (b of balancas(); track b.id) {
-          <option [ngValue]="b.id">{{ b.nome }}</option>
-        }
-      </select>
-    </label>
+    <h1 class="pf-titulo">
+      <span class="pf-titulo__icone" aria-hidden="true"><oq-icon name="balanca" [size]="18" /></span>
+      Pesagem
+    </h1>
+    <!-- 03/12/2026: impressão e balança agrupadas à direita (antes o botão ficava solto no meio da barra). -->
+    <div class="pf-topo__acoes">
+      <oq-rolo-etiquetas class="pf-imprimir" rotulo="Imprimir" alinhar="direita" />
+      <label class="pf-balanca">
+        <span class="pf-balanca__rotulo">Balança</span>
+        <span class="pf-balanca__campo">
+          <select [ngModel]="balancaId" (ngModelChange)="trocarBalanca($event)">
+            <option [ngValue]="null">Sem balança (digitar)</option>
+            @for (b of balancas(); track b.id) {
+              <option [ngValue]="b.id">{{ b.nome }}</option>
+            }
+          </select>
+          <oq-icon class="pf-balanca__seta" name="chevron-right" [size]="14" />
+        </span>
+      </label>
+    </div>
   </header>
 
   <div class="pf-corpo">

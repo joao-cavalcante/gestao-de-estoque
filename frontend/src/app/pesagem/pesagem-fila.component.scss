@@ -1,13 +1,56 @@
 .pf { padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
-.pf-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.pf-titulo { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; }
+// Cabeçalho (03/12/2026): título à esquerda; Imprimir + Balança agrupados à direita, mesma altura (34px).
+.pf-topo {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px;
+  padding: 12px 16px; border: 1px solid var(--oq-border); border-radius: var(--oq-radius-block, 8px);
+}
+.pf-titulo {
+  display: flex; align-items: center; gap: 10px; margin: 0; min-width: 0;
+  font-family: var(--oq-font-display); font-size: 18px; font-weight: 700; line-height: 1; letter-spacing: -0.01em;
+  color: var(--oq-text-primary);
+}
+.pf-titulo__icone {
+  display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--oq-radius-block, 8px);
+  background: color-mix(in srgb, var(--oq-brand) 10%, transparent); color: var(--oq-brand-text);
+}
+.pf-topo__acoes { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.pf-imprimir { --re-altura: 34px; --re-fonte: 13px; --re-padding: 0 14px; }
 .pf-balanca {
-  display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--oq-text-muted);
+  display: flex; align-items: stretch; height: 34px; border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-input); background: var(--oq-surface); transition: border-color .15s, box-shadow .15s;
+
+  &:hover { border-color: var(--oq-border-strong); }
+  &:focus-within {
+    border-color: var(--oq-brand-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--oq-brand-accent) 18%, transparent);
+  }
+}
+.pf-balanca__rotulo {
+  display: flex; align-items: center; padding: 0 10px; border-right: 1px solid var(--oq-border);
+  background: var(--oq-surface-2); font-family: var(--oq-font-mono); font-size: 11px; font-weight: 500;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--oq-text-secondary);
+}
+.pf-balanca__campo {
+  position: relative; display: flex; align-items: center;
 
   select {
-    min-width: 220px; padding: 6px 8px; border: 1px solid var(--oq-border); border-radius: var(--oq-radius-input);
-    background: var(--oq-surface); color: var(--oq-text);
+    appearance: none; -webkit-appearance: none; height: 100%; min-width: 220px; max-width: 320px;
+    padding: 0 34px 0 12px; border: 0; outline: 0; background: transparent; cursor: pointer;
+    font-family: var(--oq-font-body); font-size: 13px; font-weight: 600; color: var(--oq-text-primary);
+    text-overflow: ellipsis;
   }
+  option { font-weight: 400; color: var(--oq-text-primary); background: var(--oq-surface); }
+}
+.pf-balanca__seta {
+  position: absolute; right: 10px; pointer-events: none; transform: rotate(90deg); color: var(--oq-text-secondary);
+}
+.pf-balanca:hover .pf-balanca__seta, .pf-balanca:focus-within .pf-balanca__seta { color: var(--oq-brand-text); }
+
+// Tablet: mesma linha enquanto couber. Celular: título em cima, ações na largura toda (o select estica).
+@media (max-width: 640px) {
+  .pf-topo__acoes { width: 100%; margin-left: 0; }
+  .pf-balanca { flex: 1 1 220px; min-width: 0; }
+  .pf-balanca__campo { flex: 1; min-width: 0; select { min-width: 0; max-width: none; width: 100%; } }
 }
 
 // 30/11/2026: cards do mesmo tamanho (a fila vazia ficava baixa ao lado do painel de pesar).

@@ -23,7 +23,7 @@ import { OqIconComponent } from '../../shared/icons/oq-icon.component';
       aria-haspopup="dialog"
     >
       <oq-icon name="impressora" [size]="14" />
-      Etiquetas de palete
+      {{ rotulo }}
     </button>
 
     @if (aberto()) {
@@ -81,11 +81,12 @@ import { OqIconComponent } from '../../shared/icons/oq-icon.component';
     :host { position: relative; display: inline-block; }
 
     .re-botao {
-      display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+      display: inline-flex; align-items: center; gap: 6px; height: var(--re-altura, 30px); padding: var(--re-padding, 0 10px);
       border: 1px solid var(--oq-border); border-radius: var(--oq-radius-input); background: var(--oq-surface);
-      color: var(--oq-text-primary); font-family: var(--oq-font-body); font-size: 12px; font-weight: 600;
-      white-space: nowrap; cursor: pointer;
+      color: var(--oq-text-primary); font-family: var(--oq-font-body); font-size: var(--re-fonte, 12px); font-weight: 600;
+      white-space: nowrap; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s;
     }
+    .re-botao:active { background: var(--oq-surface-2); }
     .re-botao:hover, .re-botao--aberto { border-color: var(--oq-brand-accent); color: var(--oq-brand-text); }
     .re-botao:focus-visible { outline: 2px solid var(--oq-brand-accent); outline-offset: 1px; }
 
@@ -161,6 +162,9 @@ export class RoloEtiquetasBotaoComponent {
 
   /** Lado em que o painel abre: 'direita' quando o botão está no canto direito da barra. */
   @Input() alinhar: 'esquerda' | 'direita' = 'esquerda';
+
+  /** Texto do botão (03/12/2026: a Pesagem usa só "Imprimir"). Altura/fonte via --re-altura, --re-fonte, --re-padding. */
+  @Input() rotulo = 'Etiquetas de palete';
 
   @ViewChild('inputQtd') private inputQtd?: ElementRef<HTMLInputElement>;
 
