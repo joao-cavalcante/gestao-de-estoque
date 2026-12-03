@@ -7,7 +7,7 @@ export type OqIconName =
   | 'menu' | 'box' | 'user' | 'scale' | 'balanca' | 'download' | 'impressora' | 'building' | 'logout'
   | 'sun' | 'moon' | 'grid' | 'list'
   | 'seco' | 'refrigerado' | 'congelado' | 'ajuste'
-  | 'express' | 'retira' | 'entrega' | 'tv' | 'grip' | 'teclado' | 'recebimento';
+  | 'express' | 'retira' | 'entrega' | 'tv' | 'grip' | 'teclado' | 'recebimento' | 'expedicao';
 
 /**
  * Ícones inline SVG, sem dependência de lib externa (@angular/material etc.)
@@ -167,6 +167,11 @@ export type OqIconName =
         @case ('recebimento') {
           <!-- Entrada de mercadoria (19/11/2026): bandeja de recebimento com a seta entrando. -->
           <path d="M12 3v8M8.5 7.5 12 11l3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M4 13h4l1.5 2.5h5L16 13h4v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+        }
+        @case ('expedicao') {
+          <!-- Saída de mercadoria (03/12/2026): par do 'recebimento' — mesma bandeja, seta saindo. -->
+          <path d="M12 11V3M8.5 6.5 12 3l3.5 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
           <path d="M4 13h4l1.5 2.5h5L16 13h4v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
         }
         @case ('download') {

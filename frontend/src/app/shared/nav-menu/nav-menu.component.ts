@@ -37,14 +37,13 @@ const SECOES: SecaoMenu[] = [
   {
     titulo: 'Operação',
     itens: [
-      { rota: '/fila-tarefas', label: 'Expedição', icone: 'list-check' },
+      // 03/12/2026 (usuário): Operação só com Expedição, Recebimento, Pesagem e Liberações; Mapa de Separação foi
+      // para Impressão e Cargas para Consulta. Ícone da Expedição = par do Recebimento (bandeja, seta saindo).
       // Expedição (Fila de Conferência) e Recebimento (tela Entrada, compras) — nomes do menu pedidos em 19/11/2026.
+      { rota: '/fila-tarefas', label: 'Expedição', icone: 'expedicao' },
       { rota: '/entrada', label: 'Recebimento', icone: 'recebimento' },
       // Pesagem (27/11/2026): computador da balança da doca.
       { rota: '/pesagem', label: 'Pesagem', icone: 'balanca' },
-      { rota: '/mapa-separacao', label: 'Mapa de Separação', icone: 'box' },
-      // Cargas (24/11/2026): OCs pendentes, prontas para sair e as que saíram (Fechar OC).
-      { rota: '/cargas', label: 'Cargas', icone: 'entrega' },
       // Liberações (19/11/2026): corte e recebimento numa tela só.
       { rota: '/liberacoes', label: 'Liberações', icone: 'ajuste' },
     ],
@@ -55,11 +54,14 @@ const SECOES: SecaoMenu[] = [
       { rota: '/impressao-etiquetas', label: 'Etiquetas', icone: 'barcode' },
       // Fica aberta no computador da expedição: romaneio + DANFEs saem sozinhos (agente) ao fechar a OC.
       { rota: '/impressao-oc', label: 'Ordens de Carga', icone: 'impressora' },
+      { rota: '/mapa-separacao', label: 'Mapa de Separação', icone: 'box' },
     ],
   },
   {
     titulo: 'Consulta',
     itens: [
+      // Cargas (24/11/2026): painel só leitura das OCs pendentes, prontas para sair e as que saíram.
+      { rota: '/cargas', label: 'Cargas', icone: 'entrega' },
       { rota: '/consulta-produtos', label: 'Produtos', icone: 'search' },
       { rota: '/auditoria-pedido', label: 'Auditoria de Pedidos', icone: 'clock' },
       { rota: '/auditoria-recebimento', label: 'Auditoria de Recebimento', icone: 'recebimento' },
