@@ -29,8 +29,15 @@ object EntradaSituacao {
 
     private val cache = ConcurrentHashMap<UUID, Map<Long, Situacao>>()
     private val lidoEm = ConcurrentHashMap<UUID, Instant>()
+    /**
+     * Compras relidas que o Sankhya não devolveu (nota inexistente: excluída/relançada, ou — na staging — conferida na
+     * produção e ausente da sandbox, 03/12/2026). Sem isso caíam em "aguardando liberação" para sempre.
+     */
+    private val naoEncontradas = ConcurrentHashMap<UUID, Set<Long>>()
 
     fun doCache(tenantId: UUID): Map<Long, Situacao> = cache[tenantId].orEmpty()
+
+    fun naoEncontradas(tenantId: UUID): Set<Long> = naoEncontradas[tenantId].orEmpty()
 
     fun lidoEm(tenantId: UUID): Instant? = lidoEm[tenantId]
 
@@ -39,12 +46,14 @@ object EntradaSituacao {
         val distintas = compras.distinct()
         if (distintas.isEmpty()) {
             cache[tenantId] = emptyMap()
+            naoEncontradas[tenantId] = emptySet()
             lidoEm[tenantId] = Instant.now()
             return
         }
         val novo = HashMap<Long, Situacao>()
         for (lote in distintas.chunked(500)) novo.putAll(ler(tenantSlug, lote))
         cache[tenantId] = novo
+        naoEncontradas[tenantId] = distintas.toSet() - novo.keys
         lidoEm[tenantId] = Instant.now()
     }
 
@@ -52,6 +61,7 @@ object EntradaSituacao {
     suspend fun atualizarUma(tenantSlug: String, tenantId: UUID, nunota: Long): Situacao? {
         val lida = ler(tenantSlug, listOf(nunota))[nunota]
         cache.compute(tenantId) { _, atual -> (atual.orEmpty() + (lida?.let { mapOf(nunota to it) } ?: emptyMap())) }
+        naoEncontradas.compute(tenantId) { _, atual -> if (lida == null) atual.orEmpty() + nunota else atual.orEmpty() - nunota }
         return lida
     }
 

@@ -41,6 +41,16 @@ class EntradaServiceTest {
     }
 
     @Test
+    fun `conferida sem nota no Sankhya sai da lista - em aberto nao`() {
+        val inexistentes = setOf(77689L)
+        assertTrue(EntradaService.foraDoSankhya(77689, "concluido", inexistentes))
+        assertTrue(EntradaService.foraDoSankhya(77689, "recontagem_concluida_divergente", inexistentes))
+        assertFalse(EntradaService.foraDoSankhya(77689, "andamento", inexistentes))
+        assertFalse(EntradaService.foraDoSankhya(77686, "concluido", inexistentes))
+        assertFalse(EntradaService.foraDoSankhya(77689, "concluido", emptySet()))
+    }
+
+    @Test
     fun `tipo do item na mesa`() {
         assertEquals(TipoItemMesa.OK, EntradaService.tipoItem(bd("10"), bd("10.000"), false, null))
         assertEquals(TipoItemMesa.FALTA, EntradaService.tipoItem(bd("10"), bd("8"), false, null))

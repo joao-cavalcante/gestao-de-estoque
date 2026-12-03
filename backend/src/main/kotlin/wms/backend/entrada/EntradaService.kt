@@ -48,6 +48,10 @@ object EntradaService {
 
     fun conferenciaConcluida(statusOperacional: String): Boolean = statusOperacional in CONCLUIDOS
 
+    /** Conferida e relida, mas a nota não existe no Sankhya: não é pendência de liberação, sai da lista (03/12/2026). */
+    fun foraDoSankhya(nunota: Long, statusOperacional: String, naoEncontradas: Set<Long>): Boolean =
+        conferenciaConcluida(statusOperacional) && nunota in naoEncontradas
+
     /** Situação do recebimento a partir do status da conferência e da confirmação da nota (null = não lida). */
     fun situacao(statusOperacional: String, notaConfirmada: Boolean?): String = when (StatusOperacional.porCodigo(statusOperacional)) {
         StatusOperacional.AGUARDANDO, StatusOperacional.AGUARDANDO_LIBERACAO -> SituacaoRecebimento.AGUARDANDO_CONFERENCIA
@@ -77,7 +81,9 @@ object EntradaService {
     fun listar(claims: ClaimsToken): List<RecebimentoDto> {
         val tenantId = claims.tenantId
         val situacoes = EntradaSituacao.doCache(tenantId)
+        val inexistentes = EntradaSituacao.naoEncontradas(tenantId)
         val compras = filtrarPorTop(claims, TarefasRepository.listar(tenantId).filter { ehEntrada(it.tipMov) })
+            .filterNot { foraDoSankhya(it.nunota, it.statusOperacional, inexistentes) }
         val ajustes = runCatching { AjustePesoCompra.situacaoPorNota(tenantId, compras.map { it.nunota }) }
             .getOrElse { println("AVISO: ajustes de peso da Entrada: ${it.message}"); emptyMap() }
         return compras
