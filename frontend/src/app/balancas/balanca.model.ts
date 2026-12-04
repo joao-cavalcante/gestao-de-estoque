@@ -15,6 +15,8 @@ export interface Balanca {
   porta: number | null;
   rota: string | null;
   ativo: boolean;
+  /** V89 — empresa (CODEMP) da balança; null = de todas as empresas. */
+  codemp?: number | null;
   /** Qtd. de usuários autorizados (tela de balanças) — 0 = sem restrição, todos usam. */
   usuariosAutorizados?: number;
 }

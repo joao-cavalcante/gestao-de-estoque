@@ -1,5 +1,5 @@
 <!-- Balanças (04/12/2026): mesmo esqueleto da tela de Usuários (shared/mesa-admin) — tabela + painel à direita com
-     configuração, quem usa e teste; aba "Quem usa" = grade usuário × balança, cada clique grava na hora. -->
+     configuração, usuários e teste; aba "Usuários" = grade usuário × balança, cada clique grava na hora. -->
 <div class="oq-page">
   <header class="oq-page__header">
     <div class="ma-topo">
@@ -12,9 +12,20 @@
           Balanças <span class="ma-filtro__qtd">{{ balancas().length }}</span>
         </button>
         <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="visao() === 'usuarios'" [attr.aria-selected]="visao() === 'usuarios'" (click)="visao.set('usuarios'); fecharModal()">
-          Quem usa
+          Usuários
         </button>
       </div>
+      @if (empresas().length > 1) {
+        <label class="ma-empresa">
+          <span class="ma-empresa__rotulo">Empresa</span>
+          <select [ngModel]="empresaFiltro()" (ngModelChange)="empresaFiltro.set($event)" aria-label="Filtrar por empresa">
+            <option [ngValue]="null">Todas</option>
+            @for (e of empresas(); track e.codemp) {
+              <option [ngValue]="e.codemp">{{ e.codemp }} · {{ e.nome }}</option>
+            }
+          </select>
+        </label>
+      }
       <label class="ma-busca">
         <oq-icon name="search" [size]="14" />
         <input type="text" autocomplete="off" [placeholder]="visao() === 'balancas' ? 'Nome, fabricante ou porta' : 'Nome, e-mail ou crachá'"
@@ -54,12 +65,15 @@
                   <th>Nome</th>
                   <th>Comunicação</th>
                   <th class="ma-col-opc">Conexão</th>
-                  <th>Quem usa</th>
+                  <th>Usuários</th>
                   <th>Situação</th>
                 </tr>
               </thead>
               <tbody>
-                @for (b of balancasVisiveis(); track b.id) {
+                @for (b of balancasVisiveis(); track b.id; let i = $index) {
+                  @if (inicioDeGrupo(i)) {
+                    <tr class="bl-grupo"><td colspan="5">{{ nomeEmpresa(b.codemp) }}</td></tr>
+                  }
                   <tr [class.ma-sel]="editandoId() === b.id" [class.ma-inativo]="!b.ativo" tabindex="0" (click)="abrirEdicao(b)" (keydown.enter)="abrirEdicao(b)">
                     <td class="ma-nome">
                       <b>{{ b.nome }}</b>
@@ -86,9 +100,9 @@
             </table>
           }
         } @else {
-          <!-- Grade usuário × balança -->
+          <!-- Grade usuário × balança (aba Usuários) -->
           <p class="bl-explica">
-            Marque quem usa cada balança na conferência. Balança sem ninguém marcado fica <b>livre para todos</b>.
+            Marque os usuários de cada balança na conferência; cada usuário só aparece nas balanças das empresas dele. Balança sem ninguém marcado fica <b>livre para todos</b>.
             Administrador do sistema e Diretoria usam todas.
           </p>
           @if (colunas().length === 0) {
@@ -102,7 +116,8 @@
                   <th class="bl-grade__pessoa">Usuário</th>
                   @for (b of colunas(); track b.id) {
                     <th class="bl-grade__col">
-                      <span class="bl-grade__balanca" [title]="b.nome">{{ b.nome }}</span>
+                      <span class="bl-grade__empresa">{{ b.codemp ?? 'Todas' }}</span>
+                      <span class="bl-grade__balanca" [title]="b.nome + ' · ' + nomeEmpresa(b.codemp)">{{ b.nome }}</span>
                       @if (gravandoBalanca() === b.id) {
                         <span class="bl-grade__estado"><oq-spinner [size]="11" /> Gravando…</span>
                       } @else if (livre(b.id)) {
@@ -126,8 +141,12 @@
                     </td>
                     @for (b of colunas(); track b.id) {
                       <td class="bl-grade__celula">
-                        <input type="checkbox" [checked]="usa(b.id, u.id)" [disabled]="gravandoBalanca() !== null"
-                          [attr.aria-label]="u.nome + ' usa ' + b.nome" (change)="alternarUso(b, u)" />
+                        @if (podeTer(u, b) || usa(b.id, u.id)) {
+                          <input type="checkbox" [checked]="usa(b.id, u.id)" [disabled]="gravandoBalanca() !== null"
+                            [attr.aria-label]="u.nome + ' usa ' + b.nome" (change)="alternarUso(b, u)" />
+                        } @else {
+                          <span class="ma-vazio" title="Usuário não vê a empresa desta balança">—</span>
+                        }
                       </td>
                     }
                   </tr>
@@ -145,7 +164,7 @@
           <div class="ma-painel__cabecalho">
             <h2 class="ma-painel__nome">{{ editandoId() ? (balancaAberta()?.nome ?? form.nome) : 'Nova balança' }}</h2>
             @if (balancaAberta(); as b) {
-              <p class="ma-painel__meta">{{ rotuloTipo(b.tipoComunicacao) }} · {{ endereco(b) }}</p>
+              <p class="ma-painel__meta">{{ nomeEmpresa(b.codemp) }} · {{ rotuloTipo(b.tipoComunicacao) }}</p>
             }
           </div>
           <button type="button" class="ma-icone" (click)="fecharModal()" aria-label="Fechar"><oq-icon name="x" [size]="15" /></button>
@@ -155,9 +174,24 @@
           <div class="ma-painel__corpo">
             <section class="ma-bloco">
               <h3 class="ma-bloco__titulo">Balança</h3>
-              <div class="oq-form-field">
-                <span class="oq-form-field__label">Nome</span>
-                <input name="nome" [(ngModel)]="form.nome" required />
+              <div class="ma-duas">
+                <div class="oq-form-field">
+                  <span class="oq-form-field__label">Nome</span>
+                  <input name="nome" [(ngModel)]="form.nome" required />
+                </div>
+                <div class="oq-form-field">
+                  <span class="oq-form-field__label">Empresa</span>
+                  @if (empresas().length) {
+                    <select name="codemp" [(ngModel)]="form.codemp" required>
+                      <option [ngValue]="null" disabled>Escolha a empresa</option>
+                      @for (e of empresas(); track e.codemp) {
+                        <option [ngValue]="e.codemp">{{ e.codemp }} · {{ e.nome }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <span class="oq-form-hint">Não foi possível ler as empresas do Sankhya.</span>
+                  }
+                </div>
               </div>
               <div class="ma-duas">
                 <div class="oq-form-field">
@@ -257,17 +291,19 @@
 
             @if (balancaAberta(); as b) {
               <section class="ma-bloco">
-                <h3 class="ma-bloco__titulo">Quem usa</h3>
+                <h3 class="ma-bloco__titulo">Usuários</h3>
                 <p class="ma-texto">
                   @if (livre(b.id)) { Livre: todos usam. Marque abaixo para deixar só com quem você escolher. }
                   @else { Só os marcados usam ({{ vinculos().get(b.id)?.size }}). <button type="button" class="ma-link" (click)="liberarParaTodos(b)">Liberar para todos</button> }
                 </p>
                 <div class="bl-pessoas">
                   @for (u of pessoas(); track u.id) {
+                    @if (podeTer(u, b) || usa(b.id, u.id)) {
                     <label class="bl-pessoa" [class.ma-inativo]="!u.ativo">
                       <input type="checkbox" [checked]="usa(b.id, u.id)" [disabled]="gravandoBalanca() !== null" (change)="alternarUso(b, u)" />
                       <span><b>{{ u.nome }}</b> <small>{{ rotuloPerfil[u.perfil] ?? u.perfil }}</small></span>
                     </label>
+                    }
                   }
                 </div>
                 <span class="oq-form-hint">Cada marcação grava na hora. Administrador do sistema e Diretoria usam todas.</span>
@@ -330,7 +366,7 @@
                 </div>
               </section>
             } @else {
-              <p class="ma-texto">Salve a balança para escolher quem usa e testar a comunicação.</p>
+              <p class="ma-texto">Salve a balança para escolher os usuários e testar a comunicação.</p>
             }
           </div>
 

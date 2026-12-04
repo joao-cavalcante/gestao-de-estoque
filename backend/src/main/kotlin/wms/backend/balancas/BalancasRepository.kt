@@ -39,9 +39,13 @@ object BalancasRepository {
     fun listarParaUsuario(claims: wms.backend.auth.ClaimsToken): List<BalancaDto> {
         val restritas = wms.backend.permissoes.PermissoesRecurso.balancasRestritas(claims.tenantId)
         return listarAtivas(claims.tenantId).filter {
-            wms.backend.permissoes.PermissoesRecurso.podeUsarBalanca(claims, restritas, UUID.fromString(it.id))
+            daEmpresa(claims, it) && wms.backend.permissoes.PermissoesRecurso.podeUsarBalanca(claims, restritas, UUID.fromString(it.id))
         }
     }
+
+    /** V89: balança de uma empresa que o usuário vê (null = de todas as empresas). */
+    fun daEmpresa(claims: wms.backend.auth.ClaimsToken, b: BalancaDto): Boolean =
+        b.codemp == null || wms.backend.permissoes.EmpresasAcesso.permite(claims, b.codemp)
 
     /** Substitui os vínculos de uma balança por completo (edição via tela de balanças). */
     fun definirUsuarios(tenantId: UUID, balancaId: UUID, usuarioIds: List<UUID>): Unit = TenantTx.run(tenantId) {
@@ -89,6 +93,7 @@ object BalancasRepository {
                 it[porta] = req.porta
                 it[rota] = req.rota
                 it[ativo] = req.ativo
+                it[codemp] = req.codemp
                 it[criadoEm] = agora
                 it[atualizadoEm] = agora
             }
@@ -96,6 +101,7 @@ object BalancasRepository {
         return BalancaDto(
             id.toString(), req.nome, req.fabricante, req.tipoComunicacao, req.portaCom, req.baudRate,
             req.dataBits, req.paridade, req.stopBits, req.protocoloSerial, req.ip, req.porta, req.rota, req.ativo,
+            codemp = req.codemp,
         )
     }
 
@@ -114,6 +120,7 @@ object BalancasRepository {
             it[porta] = req.porta
             it[rota] = req.rota
             it[ativo] = req.ativo
+            it[codemp] = req.codemp
             it[atualizadoEm] = Instant.now()
         }
         linhas > 0
@@ -138,5 +145,6 @@ object BalancasRepository {
         porta = this[BalancasTable.porta],
         rota = this[BalancasTable.rota],
         ativo = this[BalancasTable.ativo],
+        codemp = this[BalancasTable.codemp],
     )
 }

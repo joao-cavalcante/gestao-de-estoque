@@ -9,17 +9,32 @@ import wms.backend.auth.exigirAuth
 import wms.backend.permissoes.PermissoesRecurso
 import java.util.UUID
 
+/** V89: empresa que quem chama pode dar à balança (quem tem restrição só as dele; null = todas, só sem restrição). */
+private fun empresaPermitida(claims: wms.backend.auth.ClaimsToken, codemp: Int?): Boolean {
+    val minhas = wms.backend.permissoes.EmpresasAcesso.permitidas(claims) ?: return true
+    return codemp != null && codemp in minhas
+}
+
+/** Balança pelo id da rota, só se for de uma empresa que quem chama vê; responde 400/404 e devolve null. */
+private suspend fun io.ktor.server.application.ApplicationCall.balancaVisivel(claims: wms.backend.auth.ClaimsToken): BalancaDto? {
+    val id = parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        ?: run { respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido")); return null }
+    val b = BalancasRepository.buscarPorId(claims.tenantId, id)?.takeIf { BalancasRepository.daEmpresa(claims, it) }
+        ?: run { respond(HttpStatusCode.NotFound, mapOf("erro" to "balança não encontrada")); return null }
+    return b
+}
+
 fun Route.balancasRoutes() {
     route("/api/balancas") {
 
         get {
             val claims = call.exigirAdmin() ?: return@get
-            call.respond(BalancasRepository.listar(claims.tenantId))
+            call.respond(BalancasRepository.listar(claims.tenantId).filter { BalancasRepository.daEmpresa(claims, it) })
         }
 
         get("/ativas") {
             val claims = call.exigirAdmin() ?: return@get
-            call.respond(BalancasRepository.listarAtivas(claims.tenantId))
+            call.respond(BalancasRepository.listarAtivas(claims.tenantId).filter { BalancasRepository.daEmpresa(claims, it) })
         }
 
         /** Balanças que a conta logada pode usar na conferência (PermissoesRecurso; admin vê todas). */
@@ -31,17 +46,13 @@ fun Route.balancasRoutes() {
         /** Usuários autorizados da balança (admin). Lista vazia = sem restrição. */
         get("/{id}/usuarios") {
             val claims = call.exigirAdmin() ?: return@get
-            val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido"))
+            val id = UUID.fromString((call.balancaVisivel(claims) ?: return@get).id)
             call.respond(UsuariosAutorizadosDto(BalancasRepository.listarUsuarios(claims.tenantId, id)))
         }
 
         put("/{id}/usuarios") {
             val claims = call.exigirAdmin() ?: return@put
-            val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido"))
-            BalancasRepository.buscarPorId(claims.tenantId, id)
-                ?: return@put call.respond(HttpStatusCode.NotFound, mapOf("erro" to "balança não encontrada"))
+            val id = UUID.fromString((call.balancaVisivel(claims) ?: return@put).id)
             val req = call.receive<UsuariosAutorizadosDto>()
             val ids = req.usuarioIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }
             BalancasRepository.definirUsuarios(claims.tenantId, id, ids.distinct())
@@ -51,14 +62,19 @@ fun Route.balancasRoutes() {
         post {
             val claims = call.exigirAdmin() ?: return@post
             val req = call.receive<SalvarBalancaRequest>()
+            if (!empresaPermitida(claims, req.codemp)) {
+                return@post call.respond(HttpStatusCode.Forbidden, mapOf("erro" to "escolha uma empresa que você tem acesso"))
+            }
             call.respond(HttpStatusCode.Created, BalancasRepository.criar(claims.tenantId, req))
         }
 
         patch("/{id}") {
             val claims = call.exigirAdmin() ?: return@patch
-            val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: return@patch call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido"))
+            val id = UUID.fromString((call.balancaVisivel(claims) ?: return@patch).id)
             val req = call.receive<SalvarBalancaRequest>()
+            if (!empresaPermitida(claims, req.codemp)) {
+                return@patch call.respond(HttpStatusCode.Forbidden, mapOf("erro" to "escolha uma empresa que você tem acesso"))
+            }
             if (!BalancasRepository.atualizar(claims.tenantId, id, req)) {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to "balança não encontrada"))
                 return@patch
@@ -71,7 +87,7 @@ fun Route.balancasRoutes() {
             val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido"))
 
-            val balanca = BalancasRepository.buscarPorId(claims.tenantId, id)
+            val balanca = BalancasRepository.buscarPorId(claims.tenantId, id)?.takeIf { BalancasRepository.daEmpresa(claims, it) }
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("erro" to "balança não encontrada"))
             if (!PermissoesRecurso.podeUsarBalanca(claims, id)) {
                 return@get call.respond(
@@ -95,8 +111,7 @@ fun Route.balancasRoutes() {
 
         delete("/{id}") {
             val claims = call.exigirAdmin() ?: return@delete
-            val id = call.parameters["id"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: return@delete call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "id inválido"))
+            val id = UUID.fromString((call.balancaVisivel(claims) ?: return@delete).id)
             if (!BalancasRepository.remover(claims.tenantId, id)) {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to "balança não encontrada"))
                 return@delete

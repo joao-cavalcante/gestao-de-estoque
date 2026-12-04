@@ -9,7 +9,7 @@ import { LocalScaleService, StatusBalanca } from '../local-scale.service';
 import { OqIconComponent } from '../../shared/icons/oq-icon.component';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
 import { UsuarioService } from '../../usuarios/usuario.service';
-import { Usuario } from '../../usuarios/usuario.model';
+import { Empresa, Usuario } from '../../usuarios/usuario.model';
 import { ROTULO_PERFIL, ehGestor } from '../../auth/auth.model';
 
 const ROTULO_TIPO: Record<TipoComunicacao, string> = {
@@ -33,6 +33,8 @@ interface FormBalanca {
   paridade: string;
   stopBits: number | null;
   protocoloSerial: string;
+  /** V89 — empresa da balança (obrigatória na tela). */
+  codemp: number | null;
 }
 
 interface LinhaLog {
@@ -45,6 +47,7 @@ function formVazio(): FormBalanca {
   return {
     nome: '', tipoComunicacao: 'HTTP', fabricante: '', ip: '', porta: null, rota: '',
     portaCom: '', baudRate: 9600, dataBits: 8, paridade: 'N', stopBits: 1, protocoloSerial: 'CONTINUO',
+    codemp: null,
   };
 }
 
@@ -94,11 +97,38 @@ export class BalancaListComponent implements OnInit, OnDestroy {
   readonly visao = signal<'balancas' | 'usuarios'>('balancas');
   readonly busca = signal('');
   usuarios = signal<Usuario[]>([]);
+
+  // ─── Empresa (V89) ───
+  readonly empresas = signal<Empresa[]>([]);
+  /** Filtro do topo: CODEMP ou null = todas. Vale para a lista e para a grade. */
+  readonly empresaFiltro = signal<number | null>(null);
+
+  nomeEmpresa(codemp: number | null | undefined): string {
+    if (codemp == null) return 'Todas as empresas';
+    const e = this.empresas().find((x) => x.codemp === codemp);
+    return e ? `${e.codemp} · ${e.nome}` : `Empresa ${codemp}`;
+  }
+
+  /** Usuário enxerga a empresa (administrador do sistema e quem não tem empresa veem todas). */
+  private usuarioVeEmpresa(u: Usuario, codemp: number | null | undefined): boolean {
+    return codemp == null || u.perfil === 'ADMINISTRADOR' || !u.empresas?.length || u.empresas.includes(codemp);
+  }
   /** balancaId → ids vinculados (lista COMPLETA do backend, inclusive quem esta tela não mostra). */
   readonly vinculos = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
   /** Balança cuja lista está sendo gravada (trava os cliques dela). */
   readonly gravandoBalanca = signal<string | null>(null);
   erroLista = signal<string | null>(null);
+
+  /** A balança abre um grupo novo de empresa na tabela (linha de título). */
+  inicioDeGrupo(i: number): boolean {
+    const l = this.balancasVisiveis();
+    return i === 0 || (l[i - 1].codemp ?? null) !== (l[i].codemp ?? null);
+  }
+
+  /** Usuários da linha só veem a balança se a empresa dela é uma das deles: célula sem caixa. */
+  podeTer(u: Usuario, b: Balanca): boolean {
+    return this.usuarioVeEmpresa(u, b.codemp);
+  }
 
   /** Pessoas e estações que entram na escolha: ativas (ou já vinculadas), menos quem usa todas e a TV. */
   readonly pessoas = computed(() => {
@@ -106,6 +136,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
     const ordem = (p: string) => (p === 'OPERADOR' ? 0 : 1);
     return this.usuarios()
       .filter((u) => !ehGestor(u.perfil) && u.perfil !== 'TV' && (u.ativo || ligados.has(u.id)))
+      .filter((u) => this.empresaFiltro() == null || this.usuarioVeEmpresa(u, this.empresaFiltro()))
       .sort((a, b) => ordem(a.perfil) - ordem(b.perfil) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
   });
 
@@ -117,7 +148,12 @@ export class BalancaListComponent implements OnInit, OnDestroy {
 
   readonly balancasVisiveis = computed(() => {
     const termo = this.normalizar(this.busca());
-    const lista = [...this.balancas()].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    // Agrupada por empresa (sem empresa no fim), depois ativas antes e nome.
+    const emp = (b: Balanca) => b.codemp ?? Number.MAX_SAFE_INTEGER;
+    const e = this.empresaFiltro();
+    const lista = [...this.balancas()]
+      .filter((b) => e == null || b.codemp == null || b.codemp === e)
+      .sort((a, b) => emp(a) - emp(b) || Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
     if (!termo || this.visao() !== 'balancas') return lista;
     return lista.filter((b) => [b.nome, b.fabricante ?? '', this.endereco(b)].some((t) => this.normalizar(t).includes(termo)));
   });
@@ -209,6 +245,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.carregar();
+    this.usuarioService.empresas().subscribe({ next: (l) => this.empresas.set(l), error: () => this.empresas.set([]) });
     this.usuarioService.listar().subscribe({
       next: (l) => this.usuarios.set(l),
       error: (err) => this.erroLista.set(err.error?.erro ?? 'Não foi possível carregar os usuários.'),
@@ -258,6 +295,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
   abrirCriacao(): void {
     this.editandoId.set(null);
     this.form = formVazio();
+    this.form.codemp = this.empresaFiltro() ?? (this.empresas().length === 1 ? this.empresas()[0].codemp : null);
     this.modalErro.set(null);
     this.salvoOk.set(false);
     this.pararLeitura();
@@ -287,6 +325,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       paridade: b.paridade ?? 'N',
       stopBits: b.stopBits ?? 1,
       protocoloSerial: b.protocoloSerial ?? 'CONTINUO',
+      codemp: b.codemp ?? null,
     };
     this.modalErro.set(null);
     this.salvoOk.set(false);
@@ -313,6 +352,10 @@ export class BalancaListComponent implements OnInit, OnDestroy {
   salvar(): void {
     this.modalErro.set(null);
     this.salvoOk.set(false);
+    if (this.empresas().length && this.form.codemp == null) {
+      this.modalErro.set('Escolha a empresa da balança.');
+      return;
+    }
     const ehHttp = this.form.tipoComunicacao === 'HTTP';
     const req: SalvarBalancaRequest = {
       nome: this.form.nome,
@@ -328,6 +371,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       porta: ehHttp ? this.form.porta : null,
       rota: ehHttp ? this.form.rota : null,
       ativo: true,
+      codemp: this.form.codemp,
     };
 
     this.modalCarregando.set(true);
