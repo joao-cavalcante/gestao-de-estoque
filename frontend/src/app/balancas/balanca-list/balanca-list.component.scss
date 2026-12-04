@@ -1,0 +1,102 @@
+// Balanças (04/12/2026) — o esqueleto (barra, tabela, painel) vem de shared/mesa-admin/mesa-admin.scss; aqui só a
+// coluna "Quem usa", a grade usuário × balança e a lista de pessoas do painel.
+.bl-quem {
+  display: inline-block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+
+  b { margin-right: 4px; font-variant-numeric: tabular-nums; }
+}
+
+.bl-explica {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--oq-text-secondary);
+
+  b { color: var(--oq-text-primary); }
+}
+
+// ─── Grade ───
+.bl-grade {
+  width: auto;
+  min-width: 100%;
+
+  tbody tr { cursor: default; }
+}
+
+.bl-grade__pessoa { min-width: 220px; }
+
+.bl-grade__col {
+  min-width: 120px;
+  max-width: 170px;
+  text-align: center !important;
+  vertical-align: bottom;
+  white-space: normal !important;
+}
+
+.bl-grade__balanca {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--oq-text-primary);
+}
+
+.bl-grade__estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--oq-text-secondary);
+}
+
+.bl-grade__estado--restrita { color: var(--oq-warning-foreground); font-weight: 600; }
+
+.bl-grade__celula {
+  text-align: center;
+  vertical-align: middle !important;
+
+  input { width: 16px; height: 16px; cursor: pointer; }
+  input:disabled { cursor: wait; }
+}
+
+.bl-grade__linha:hover .bl-grade__celula { background: color-mix(in srgb, var(--oq-brand-accent) 6%, transparent); }
+
+// ─── Painel ───
+.bl-pessoas {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-input);
+}
+
+.bl-pessoa {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--oq-border);
+  font-size: 13px;
+  color: var(--oq-text-primary);
+  cursor: pointer;
+
+  &:last-child { border-bottom: 0; }
+  &:hover { background: var(--oq-surface-2); }
+
+  small { margin-left: 4px; font-size: 11.5px; color: var(--oq-text-secondary); }
+}
+
+.bl-log {
+  font-size: 12.5px;
+  color: var(--oq-text-secondary);
+
+  summary { cursor: pointer; padding: 4px 0; }
+  .ma-link { margin-left: 8px; }
+}
