@@ -19,6 +19,8 @@ object BalancasTable : Table("app.balancas") {
     val ip = text("ip").nullable()
     val porta = integer("porta").nullable()
     val rota = text("rota").nullable()
+    /** V89 — empresa (CODEMP) da balança; null = de todas as empresas. */
+    val codemp = integer("codemp").nullable()
     val ativo = bool("ativo")
     val criadoEm = timestamp("criado_em")
     val atualizadoEm = timestamp("atualizado_em")

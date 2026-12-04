@@ -100,3 +100,23 @@
   summary { cursor: pointer; padding: 4px 0; }
   .ma-link { margin-left: 8px; }
 }
+
+// ─── Empresa (V89) ───
+.bl-grupo td {
+  padding: 14px 10px 6px !important;
+  border-bottom: 1px solid var(--oq-border-strong) !important;
+  background: var(--oq-bg-page);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--oq-text-secondary);
+  cursor: default;
+}
+
+.ma-tabela tbody tr.bl-grupo:hover { background: transparent; }
+
+.bl-grade__empresa {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--oq-text-secondary);
+}

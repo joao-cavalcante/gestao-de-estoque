@@ -18,6 +18,8 @@ data class BalancaDto(
     val porta: Int? = null,
     val rota: String? = null,
     val ativo: Boolean,
+    /** V89 — empresa (CODEMP) da balança; null = de todas as empresas. */
+    val codemp: Int? = null,
     /** Qtd. de usuários autorizados (só na listagem da tela de balanças) — 0 = sem restrição. */
     val usuariosAutorizados: Int = 0,
 )
@@ -37,6 +39,7 @@ data class SalvarBalancaRequest(
     val porta: Int? = null,
     val rota: String? = null,
     val ativo: Boolean = true,
+    val codemp: Int? = null,
 )
 
 @Serializable
