@@ -76,10 +76,23 @@ export class UsuarioListComponent implements OnInit {
     }
   }
 
-  /** Ordem alfabética pt-BR, inativos no fim. */
-  private readonly ordenados = computed(() =>
-    [...this.daEmpresa()].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' })),
-  );
+  /**
+   * Ordem (usuário, 04/12/2026): Empresa → Perfil → Nome → Turno.
+   * Empresa pelo CODEMP; administrador (vê todas) antes de todos e "sem empresa" no fim. Perfil e nome em ordem
+   * alfabética pt-BR; turno Manhã, Noite, sem turno.
+   */
+  private readonly ordenados = computed(() => {
+    const cmp = (x: string, y: string) => x.localeCompare(y, 'pt-BR', { sensitivity: 'base' });
+    const empresa = (u: Usuario) => (u.perfil === 'ADMINISTRADOR' ? -1 : (u.empresas?.[0] ?? Number.MAX_SAFE_INTEGER));
+    const turno = (u: Usuario) => (u.turno === 'MANHA' ? 0 : u.turno === 'NOITE' ? 1 : 2);
+    return [...this.daEmpresa()].sort(
+      (a, b) =>
+        empresa(a) - empresa(b) ||
+        cmp(this.perfilTexto(a.perfil), this.perfilTexto(b.perfil)) ||
+        cmp(a.nome, b.nome) ||
+        turno(a) - turno(b),
+    );
+  });
 
   readonly contagem = computed(() => {
     const c = {} as Record<FiltroUsuario, number>;
