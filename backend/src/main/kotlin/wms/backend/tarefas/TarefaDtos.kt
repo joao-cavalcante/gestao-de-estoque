@@ -49,6 +49,9 @@ data class TarefaApiDto(
      * tem "Gerar nota" nem fechamento por nota (usuário, 10/11/2026).
      */
     val tipMov: String? = null,
+    /** TGFCAB.CODEMP / Empresa.NOMEFANTASIA (já no sync) — acesso por empresa (V80). Mesmo campo do develop. */
+    val codigoEmpresa: String? = null,
+    val nomeEmpresa: String? = null,
 )
 
 /** Pendência de ajuste de peso (tela "Pendências de integração") — ver AjustePesoCompra.pendencias. */

@@ -21,6 +21,9 @@
   <div class="oq-header__center">
     <span class="oq-header__center-label">Unidade / Turno</span>
     <span class="oq-header__center-value">{{ contexto.unidade().unidadeTurno }}</span>
+    @if (contexto.rotuloEmpresas()) {
+      <span class="oq-header__unit-empresa" [title]="contexto.dicaEmpresas()">{{ contexto.rotuloEmpresas() }}</span>
+    }
   </div>
 
   <div class="oq-header__right">

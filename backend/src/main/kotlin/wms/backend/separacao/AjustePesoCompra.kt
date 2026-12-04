@@ -168,6 +168,21 @@ object AjustePesoCompra {
     fun parametros(tenantId: UUID): ParametrosAjustePesoCompra =
         runCatching { TenantRepository.parametros(tenantId).ajustePesoCompra }.getOrElse { ParametrosAjustePesoCompra() }
 
+    /**
+     * Compra cujo parceiro é o parceiro de uma empresa do grupo (TSIEMP.CODPARC) = entrada de transferência entre
+     * filiais (addon Transferência Entre Filiais; regras-descobertas 1.22). Falha de leitura = false (segue a config).
+     */
+    suspend fun ehTransferenciaEntreEmpresas(tenantSlug: String, nunota: Long): Boolean =
+        runCatching {
+            wms.backend.erp.SankhyaDbExplorerClient.executarQuery(
+                tenantSlug,
+                "SELECT COUNT(*) AS N FROM TGFCAB C JOIN TSIEMP E ON E.CODPARC = C.CODPARC WHERE C.NUNOTA = $nunota AND C.CODPARC > 0",
+            ).firstOrNull()?.get("N")?.trim()?.toDoubleOrNull()?.let { it > 0 } ?: false
+        }.getOrElse {
+            println("AVISO: não deu para ver se a compra $nunota é transferência entre empresas: ${it.message}")
+            false
+        }
+
     /** Grava as diferenças da sessão (idempotente: reenvio do mesmo grupo não duplica). */
     fun registrarDiferencas(
         tenantId: UUID,

@@ -412,6 +412,8 @@ object TarefasRepository {
                     segundosDesdeSync = Instant.now().epochSecond - sankhyaAtualizadoEm.epochSecond,
                     pendenteWriteBack = row[TarefasTable.pendenteWriteBack],
                     tipMov = dados?.get("TIPMOV")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+                    codigoEmpresa = dados?.get("CODEMP")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
+                    nomeEmpresa = dados?.get("Empresa.NOMEFANTASIA")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() },
                 )
             }
     }
