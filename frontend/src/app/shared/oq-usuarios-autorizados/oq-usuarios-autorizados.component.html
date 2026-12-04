@@ -63,7 +63,7 @@
                 <input type="checkbox" [checked]="selecionados().has(u.id)" (change)="alternar(u.id)" />
                 <span class="ua-item__nome">{{ u.nome }}</span>
                 <span class="ua-item__sub">
-                  {{ u.perfil === 'ESTACAO' ? 'Estação' : u.perfil }}{{ u.perfil === 'ADMINISTRADOR' ? ' · acesso total' : '' }}{{ u.ativo ? '' : ' · inativo' }}
+                  {{ rotuloPerfil[u.perfil] ?? u.perfil }}{{ u.perfil === 'ADMINISTRADOR' || u.perfil === 'DIRETORIA' ? ' · acesso total' : '' }}{{ u.ativo ? '' : ' · inativo' }}
                 </span>
               </label>
             </li>

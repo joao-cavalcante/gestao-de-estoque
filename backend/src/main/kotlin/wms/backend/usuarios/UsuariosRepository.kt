@@ -160,7 +160,7 @@ object UsuariosRepository {
     }
 
     /** Ordem de exibição da tela de Usuários — pedido explícito: Admin primeiro, depois Estação, depois Operador. */
-    private val ORDEM_PERFIL = listOf("ADMINISTRADOR", "ESTACAO", "TV", "OPERADOR")
+    private val ORDEM_PERFIL = listOf("ADMINISTRADOR", "DIRETORIA", "ESTACAO", "TV", "OPERADOR")
 
     fun listar(tenantId: UUID): List<UsuarioDto> = TenantTx.run(tenantId) {
         // V80: empresas de cada usuário.

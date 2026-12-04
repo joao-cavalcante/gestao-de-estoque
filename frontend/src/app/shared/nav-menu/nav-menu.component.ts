@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
+import { ehGestor } from '../../auth/auth.model';
 import { OqIconComponent, OqIconName } from '../icons/oq-icon.component';
 import { NavMenuService } from './nav-menu.service';
 
@@ -94,9 +95,9 @@ export class NavMenuComponent {
   private readonly router = inject(Router);
   private readonly nav = inject(NavMenuService);
 
-  /** Menu do usuário logado — grupo Administração só pra ADMINISTRADOR. */
+  /** Menu do usuário logado — grupo Administração só pra ADMINISTRADOR e DIRETORIA. */
   get itens(): ItemMenu[] {
-    const admin = this.auth.usuario()?.perfil === 'ADMINISTRADOR';
+    const admin = ehGestor(this.auth.usuario()?.perfil);
     return ITENS.filter((i) => admin || !i.somenteAdmin);
   }
   readonly aberto = this.nav.aberto;

@@ -55,9 +55,9 @@ object EmpresasAcesso {
         return lidas
     }
 
-    /** null = sem restrição (admin ou usuário sem empresa vinculada). */
+    /** null = sem restrição (administrador do sistema ou usuário sem empresa vinculada). DIRETORIA segue as empresas. */
     fun permitidas(claims: ClaimsToken): Set<Int>? {
-        if (PermissoesRecurso.acessoTotal(claims)) return null
+        if (claims.perfil == wms.backend.auth.PERFIL_ADMIN) return null
         return empresasDoUsuario(claims.tenantId, claims.userId).ifEmpty { null }
     }
 
