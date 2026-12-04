@@ -2,10 +2,7 @@ import { Component, ElementRef, OnInit, ViewChild, computed, inject, signal } fr
 import { FormsModule } from '@angular/forms';
 import { UsuarioService } from '../usuario.service';
 import { Usuario, Empresa } from '../usuario.model';
-import { OqPanelSectionComponent } from '../../conferencia/oq-panel-section/oq-panel-section.component';
-import { OqStatusChipComponent } from '../../conferencia/oq-status-chip/oq-status-chip.component';
 import { OqIconComponent } from '../../shared/icons/oq-icon.component';
-import { OqSkeletonComponent } from '../../shared/oq-skeleton/oq-skeleton.component';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
 import { CrachaComponent } from '../../shared/cracha/cracha.component';
 import { CrachaLogoService } from '../../shared/cracha/cracha-logo.service';
@@ -24,18 +21,24 @@ interface FormUsuario {
   codusuSankhya: string;
   /** V80 — empresas que o usuário vê; vazio = todas. */
   empresas: number[];
+  /** true = só as empresas marcadas; false = todas (grava empresas vazio). */
+  restringirEmpresas: boolean;
 }
 
+type FiltroUsuario = 'todos' | 'OPERADOR' | 'ADMINISTRADOR' | 'outros' | 'semSankhya' | 'inativos';
+
+const PERFIL_TEXTO: Record<string, string> = { OPERADOR: 'Operador', ADMINISTRADOR: 'Administrador', ESTACAO: 'Estação', TV: 'TV' };
+
 function formVazio(): FormUsuario {
-  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresas: [] };
+  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresas: [], restringirEmpresas: false };
 }
 
 @Component({
   selector: 'app-usuario-list',
   standalone: true,
-  imports: [FormsModule, OqPanelSectionComponent, OqStatusChipComponent, OqIconComponent, OqSkeletonComponent, OqSpinnerComponent, CrachaComponent],
+  imports: [FormsModule, OqIconComponent, OqSpinnerComponent, CrachaComponent],
   templateUrl: './usuario-list.component.html',
-  styles: ['.us-snk { display: flex; gap: 8px; align-items: center; } .us-snk input { flex: 1; min-width: 0; }'],
+  styleUrl: './usuario-list.component.scss',
 })
 export class UsuarioListComponent implements OnInit {
   private readonly service = inject(UsuarioService);
@@ -43,8 +46,87 @@ export class UsuarioListComponent implements OnInit {
   usuarios = signal<Usuario[]>([]);
   carregando = signal(true);
 
-  // Modal criar/editar
-  modalAberto = signal(false);
+  // ─── Busca e filtro ───
+  readonly busca = signal('');
+  readonly filtro = signal<FiltroUsuario>('todos');
+  /** CODEMP — mostra quem vê essa empresa (inclui quem vê todas). null = todas. */
+  readonly empresaFiltro = signal<number | null>(null);
+
+  /** Usuário enxerga a empresa: administrador e "sem empresa marcada" veem todas. */
+  veEmpresa(u: Usuario, codemp: number): boolean {
+    return u.perfil === 'ADMINISTRADOR' || !u.empresas?.length || u.empresas.includes(codemp);
+  }
+
+  /** Base dos contadores e da lista: já recortada pela empresa escolhida. */
+  private readonly daEmpresa = computed(() => {
+    const e = this.empresaFiltro();
+    return e == null ? this.usuarios() : this.usuarios().filter((u) => this.veEmpresa(u, e));
+  });
+  readonly filtros: { id: FiltroUsuario; rotulo: string; dica?: string }[] = [
+    { id: 'todos', rotulo: 'Todos' },
+    { id: 'OPERADOR', rotulo: 'Operadores' },
+    { id: 'ADMINISTRADOR', rotulo: 'Administradores' },
+    { id: 'outros', rotulo: 'Estações e TV' },
+    { id: 'semSankhya', rotulo: 'Sem vínculo Sankhya', dica: 'Operadores ativos sem usuário Sankhya: a conferência não fica em nome deles' },
+    { id: 'inativos', rotulo: 'Inativos' },
+  ];
+
+  private passaFiltro(u: Usuario, f: FiltroUsuario): boolean {
+    switch (f) {
+      case 'todos': return true;
+      case 'OPERADOR':
+      case 'ADMINISTRADOR': return u.perfil === f;
+      case 'outros': return u.perfil === 'ESTACAO' || u.perfil === 'TV';
+      case 'semSankhya': return u.ativo && u.perfil === 'OPERADOR' && !u.codusuSankhya;
+      case 'inativos': return !u.ativo;
+    }
+  }
+
+  /** Ordem alfabética pt-BR, inativos no fim. */
+  private readonly ordenados = computed(() =>
+    [...this.daEmpresa()].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' })),
+  );
+
+  readonly contagem = computed(() => {
+    const c = {} as Record<FiltroUsuario, number>;
+    for (const f of this.filtros) c[f.id] = this.daEmpresa().filter((u) => this.passaFiltro(u, f.id)).length;
+    return c;
+  });
+
+  readonly visiveis = computed(() => {
+    const f = this.filtro();
+    const termo = this.busca().trim().toLocaleLowerCase('pt-BR');
+    return this.ordenados().filter((u) => {
+      if (!this.passaFiltro(u, f)) return false;
+      if (!termo) return true;
+      return [u.nome, u.email, u.crachaoCodigo ?? '', u.codusuSankhya != null ? String(u.codusuSankhya) : '']
+        .some((t) => t.toLocaleLowerCase('pt-BR').includes(termo));
+    });
+  });
+
+  limparFiltros(): void {
+    this.busca.set('');
+    this.filtro.set('todos');
+    this.empresaFiltro.set(null);
+  }
+
+  perfilTexto(perfil: string): string {
+    return PERFIL_TEXTO[perfil] ?? perfil;
+  }
+
+  turnoTexto(turno: string | null): string {
+    return turno === 'MANHA' ? 'Manhã 08–18h' : turno === 'NOITE' ? 'Noite 22–07h' : '—';
+  }
+
+  // Painel criar/editar (à direita)
+  painelAberto = signal(false);
+  /** Usuário (versão salva) aberto no painel — null ao criar. */
+  readonly usuarioAberto = computed(() => {
+    const id = this.editandoId();
+    return id ? (this.usuarios().find((u) => u.id === id) ?? null) : null;
+  });
+  readonly salvoOk = signal(false);
+  readonly alternandoAtivo = signal(false);
   editandoId = signal<string | null>(null);
   form: FormUsuario = formVazio();
   modalErro = signal<string | null>(null);
@@ -64,6 +146,11 @@ export class UsuarioListComponent implements OnInit {
   readonly crachaFuro = signal<FuroCracha>('retangular');
   readonly crachaDim = computed(() => dimensoes(this.crachaOrientacao()));
   readonly crachaLogo = signal<string | null>(null);
+  readonly furos: { v: FuroCracha; t: string }[] = [
+    { v: 'retangular', t: 'Retangular' },
+    { v: 'redondo', t: 'Redondo' },
+    { v: 'nenhum', t: 'Sem marca' },
+  ];
   readonly gerandoPdf = signal(false);
   @ViewChild('svgCracha') svgCracha?: ElementRef<SVGSVGElement>;
 
@@ -151,6 +238,24 @@ export class UsuarioListComponent implements OnInit {
     this.selecionados.set(s);
   }
 
+  /** Usuários visíveis que têm crachá (os únicos que entram na impressão em lote). */
+  readonly comCrachaVisiveis = computed(() => this.visiveis().filter((u) => !!u.crachaoCodigo));
+  readonly todosMarcados = computed(() => {
+    const l = this.comCrachaVisiveis();
+    return l.length > 0 && l.every((u) => this.selecionados().has(u.id));
+  });
+  readonly algunsMarcados = computed(() => !this.todosMarcados() && this.comCrachaVisiveis().some((u) => this.selecionados().has(u.id)));
+
+  alternarTodos(): void {
+    const s = new Set(this.selecionados());
+    const marcar = !this.todosMarcados();
+    for (const u of this.comCrachaVisiveis()) {
+      if (marcar) s.add(u.id);
+      else s.delete(u.id);
+    }
+    this.selecionados.set(s);
+  }
+
   imprimirLote(): void {
     const ids = [...this.selecionados()];
     if (ids.length) this.abrirImpressao(ids, 'a4', false);
@@ -177,7 +282,8 @@ export class UsuarioListComponent implements OnInit {
     this.editandoId.set(null);
     this.form = formVazio();
     this.modalErro.set(null);
-    this.modalAberto.set(true);
+    this.salvoOk.set(false);
+    this.painelAberto.set(true);
   }
 
   abrirEdicao(usuario: Usuario): void {
@@ -191,17 +297,30 @@ export class UsuarioListComponent implements OnInit {
       turno: usuario.turno ?? '',
       codusuSankhya: usuario.codusuSankhya != null ? String(usuario.codusuSankhya) : '',
       empresas: [...(usuario.empresas ?? [])],
+      restringirEmpresas: !!usuario.empresas?.length,
     };
     this.modalErro.set(null);
-    this.modalAberto.set(true);
+    this.salvoOk.set(false);
+    this.painelAberto.set(true);
   }
 
-  fecharModal(): void {
-    this.modalAberto.set(false);
+  fecharPainel(): void {
+    this.painelAberto.set(false);
+    this.editandoId.set(null);
+  }
+
+  /** Vazio = vê todas. "Só as marcadas" sem nenhuma marcada é barrado no salvar. */
+  private empresasDoForm(): number[] {
+    return this.form.perfil !== 'ADMINISTRADOR' && this.form.restringirEmpresas ? this.form.empresas : [];
   }
 
   salvar(): void {
     this.modalErro.set(null);
+    this.salvoOk.set(false);
+    if (this.form.perfil !== 'ADMINISTRADOR' && this.form.restringirEmpresas && this.form.empresas.length === 0) {
+      this.modalErro.set('Marque ao menos uma empresa ou escolha "Todas as empresas".');
+      return;
+    }
     const id = this.editandoId();
 
     if (!id) {
@@ -214,7 +333,7 @@ export class UsuarioListComponent implements OnInit {
           perfil: this.form.perfil,
           turno: this.form.turno || null,
           codusuSankhya: this.codusuDoForm(),
-          empresas: this.form.empresas,
+          empresas: this.empresasDoForm(),
         })
         .subscribe({
           next: (criado) => this.salvarCracha(criado.id, 'Usuário criado, mas falha ao atribuir o crachá.'),
@@ -234,7 +353,7 @@ export class UsuarioListComponent implements OnInit {
         turno: this.form.turno || null,
         alterarCodusuSankhya: true,
         codusuSankhya: this.codusuDoForm(),
-        empresas: this.form.empresas,
+        empresas: this.empresasDoForm(),
       })
       .subscribe({
       next: () => {
@@ -262,8 +381,12 @@ export class UsuarioListComponent implements OnInit {
     const codigo = this.form.crachaoCodigo.trim() || null;
     this.service.definirCracha(id, codigo).subscribe({
       next: () => {
+        // Painel continua aberto no usuário salvo (dá para imprimir o crachá na sequência).
         this.modalCarregando.set(false);
-        this.modalAberto.set(false);
+        this.editandoId.set(id);
+        this.form.senha = '';
+        this.form.crachaoCodigo = codigo ?? '';
+        this.salvoOk.set(true);
         this.carregar();
       },
       error: (err) => {
@@ -274,7 +397,17 @@ export class UsuarioListComponent implements OnInit {
   }
 
   alternarAtivo(usuario: Usuario): void {
-    this.service.atualizar(usuario.id, { ativo: !usuario.ativo }).subscribe(() => this.carregar());
+    this.alternandoAtivo.set(true);
+    this.service.atualizar(usuario.id, { ativo: !usuario.ativo }).subscribe({
+      next: () => {
+        this.alternandoAtivo.set(false);
+        this.carregar();
+      },
+      error: (err) => {
+        this.alternandoAtivo.set(false);
+        this.modalErro.set(err?.error?.erro ?? 'Não foi possível alterar a situação.');
+      },
+    });
   }
 
   pedirExclusao(usuario: Usuario): void {
@@ -294,6 +427,7 @@ export class UsuarioListComponent implements OnInit {
       next: (res) => {
         this.removendoCarregando.set(false);
         this.removendoUsuario.set(null);
+        if (this.editandoId() === usuario.id && !res?.desativado) this.fecharPainel();
         if (res?.desativado) this.avisoLista.set({ tom: 'info', texto: `${usuario.nome}: ${res.mensagem}` });
         this.carregar();
       },
@@ -349,9 +483,5 @@ export class UsuarioListComponent implements OnInit {
   private codusuDoForm(): number | null {
     const n = Number(String(this.form.codusuSankhya ?? '').trim());
     return Number.isInteger(n) && n > 0 ? n : null;
-  }
-
-  iniciais(nome: string): string {
-    return nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
   }
 }
