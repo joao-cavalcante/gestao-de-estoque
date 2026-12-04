@@ -261,7 +261,7 @@ export class PlantaOperacaoComponent implements OnInit {
 
   abrirModal(tipo: TipoModal, endereco: Endereco, saldo: SaldoEndereco | null): void {
     if (!this.podeMovimentar()) {
-      this.feedback.set({ texto: 'Por enquanto só o ADMINISTRADOR movimenta na planta.', erro: true });
+      this.feedback.set({ texto: 'Por enquanto só Administrador ou Diretoria movimenta na planta.', erro: true });
       return;
     }
     if (endereco.bloqueado && tipo !== 'CONTAR') {

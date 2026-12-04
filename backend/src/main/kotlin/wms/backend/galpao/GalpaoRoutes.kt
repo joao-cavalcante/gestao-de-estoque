@@ -26,7 +26,7 @@ fun Route.galpaoRoutes() {
         /** A tela pergunta antes de montar o menu/rotas (403 = módulo desligado). */
         get("/disponivel") {
             val claims = call.exigirAuth() ?: return@get
-            call.respond(mapOf("disponivel" to moduloLigado(claims), "podeEditar" to (claims.perfil == "ADMINISTRADOR")))
+            call.respond(mapOf("disponivel" to moduloLigado(claims), "podeEditar" to wms.backend.auth.ehGestor(claims.perfil)))
         }
 
         get("/plantas") {
@@ -295,7 +295,7 @@ internal suspend fun ApplicationCall.exigirGalpao(admin: Boolean = false): Claim
         respond(HttpStatusCode.Forbidden, mapOf("erro" to "Planta do Galpão não habilitada para esta instalação", "codigo" to "MODULO_DESATIVADO"))
         return null
     }
-    if (admin && claims.perfil != "ADMINISTRADOR") {
+    if (admin && !wms.backend.auth.ehGestor(claims.perfil)) {
         respond(HttpStatusCode.Forbidden, mapOf("erro" to "requer perfil ADMINISTRADOR"))
         return null
     }

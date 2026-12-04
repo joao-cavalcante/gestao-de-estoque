@@ -41,14 +41,26 @@ suspend fun ApplicationCall.exigirAuth(): ClaimsToken? {
 /** Perfil de conta de dispositivo da TV de expedição (tratada como estação: não é pessoa). */
 const val PERFIL_TV = "TV"
 
-/** Permissão TV_CONFERENCIA: perfil TV ou ADMINISTRADOR (sistema de permissão atual é por perfil). */
-fun podeVerTv(claims: ClaimsToken): Boolean = claims.perfil == PERFIL_TV || claims.perfil == "ADMINISTRADOR"
+/** Administrador do sistema: tudo, todas as empresas, e o único que cria/edita outro administrador. */
+const val PERFIL_ADMIN = "ADMINISTRADOR"
 
-/** Mesma coisa, mas também exige perfil ADMINISTRADOR. */
+/**
+ * Diretoria (04/12/2026): as mesmas telas e funções do administrador (menu Administração, TV, Planta, sem restrição
+ * de TOP/balança), mas presa às empresas vinculadas (EmpresasAcesso) e sem poder mexer em administrador.
+ */
+const val PERFIL_DIRETORIA = "DIRETORIA"
+
+/** Perfis com acesso de administração (telas e funções). Quem vê todas as empresas é só o [PERFIL_ADMIN]. */
+fun ehGestor(perfil: String?): Boolean = perfil == PERFIL_ADMIN || perfil == PERFIL_DIRETORIA
+
+/** Permissão TV_CONFERENCIA: perfil TV, administrador ou diretoria (sistema de permissão atual é por perfil). */
+fun podeVerTv(claims: ClaimsToken): Boolean = claims.perfil == PERFIL_TV || ehGestor(claims.perfil)
+
+/** Mesma coisa, mas também exige perfil de administração (ADMINISTRADOR ou DIRETORIA). */
 suspend fun ApplicationCall.exigirAdmin(): ClaimsToken? {
     val claims = exigirAuth() ?: return null
-    if (claims.perfil != "ADMINISTRADOR") {
-        respond(HttpStatusCode.Forbidden, mapOf("erro" to "requer perfil ADMINISTRADOR"))
+    if (!ehGestor(claims.perfil)) {
+        respond(HttpStatusCode.Forbidden, mapOf("erro" to "requer perfil ADMINISTRADOR ou DIRETORIA"))
         return null
     }
     return claims

@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
+import { ehGestor } from '../../auth/auth.model';
 import { OqIconComponent, OqIconName } from '../icons/oq-icon.component';
 import { NavMenuService } from './nav-menu.service';
 import { GalpaoService } from '../../galpao/galpao.service';
@@ -130,9 +131,9 @@ export class NavMenuComponent {
 
   readonly contexto = inject(SessaoContextoService);
 
-  /** Menu do usuário logado — TV e Administração só pra ADMINISTRADOR; seção sem item visível some. */
+  /** Menu do usuário logado — TV e Administração só pra ADMINISTRADOR e DIRETORIA; seção sem item visível some. */
   get secoes(): SecaoMenu[] {
-    const admin = this.auth.usuario()?.perfil === 'ADMINISTRADOR';
+    const admin = ehGestor(this.auth.usuario()?.perfil);
     const galpao = this.galpaoDisponivel() === true;
     return SECOES.map((s) => ({
       titulo: s.titulo,

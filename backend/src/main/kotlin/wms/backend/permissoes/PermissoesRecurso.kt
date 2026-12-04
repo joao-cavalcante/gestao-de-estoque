@@ -25,8 +25,8 @@ import java.util.UUID
  */
 object PermissoesRecurso {
 
-    /** Administrador não sofre restrição de TOP nem de balança. */
-    fun acessoTotal(claims: ClaimsToken): Boolean = claims.perfil == "ADMINISTRADOR"
+    /** Administrador e diretoria não sofrem restrição de TOP nem de balança (empresa é à parte: EmpresasAcesso). */
+    fun acessoTotal(claims: ClaimsToken): Boolean = wms.backend.auth.ehGestor(claims.perfil)
 
     fun podeUsarTop(claims: ClaimsToken, restritas: Map<Int, Set<UUID>>, codtop: Int?): Boolean =
         acessoTotal(claims) || podeUsarTop(restritas, claims.userId, codtop)

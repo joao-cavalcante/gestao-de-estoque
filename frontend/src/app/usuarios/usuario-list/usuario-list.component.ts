@@ -8,6 +8,8 @@ import { CrachaComponent } from '../../shared/cracha/cracha.component';
 import { CrachaLogoService } from '../../shared/cracha/cracha-logo.service';
 import { FuroCracha, OrientacaoCracha, dimensoes, nomeArquivoCracha } from '../../shared/cracha/cracha-layout';
 import { baixarPdfDeSvgs } from '../../shared/cracha/cracha-pdf';
+import { AuthService } from '../../auth/auth.service';
+import { ROTULO_PERFIL } from '../../auth/auth.model';
 
 interface FormUsuario {
   nome: string;
@@ -23,9 +25,8 @@ interface FormUsuario {
   empresa: number | null;
 }
 
-type FiltroUsuario = 'todos' | 'OPERADOR' | 'ADMINISTRADOR' | 'outros';
+type FiltroUsuario = 'todos' | 'OPERADOR' | 'DIRETORIA' | 'ADMINISTRADOR' | 'outros';
 
-const PERFIL_TEXTO: Record<string, string> = { OPERADOR: 'Operador', ADMINISTRADOR: 'Administrador', ESTACAO: 'Estação', TV: 'TV' };
 
 function formVazio(): FormUsuario {
   return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresa: null };
@@ -40,6 +41,11 @@ function formVazio(): FormUsuario {
 })
 export class UsuarioListComponent implements OnInit {
   private readonly service = inject(UsuarioService);
+  /**
+   * Só o administrador do sistema cria/edita administrador (a Diretoria, 04/12/2026, tem o resto das funções, presa
+   * às empresas dela — o backend confere de novo).
+   */
+  readonly souAdminSistema = inject(AuthService).usuario()?.perfil === 'ADMINISTRADOR';
 
   usuarios = signal<Usuario[]>([]);
   carregando = signal(true);
@@ -63,14 +69,16 @@ export class UsuarioListComponent implements OnInit {
   readonly filtros: { id: FiltroUsuario; rotulo: string; dica?: string }[] = [
     { id: 'todos', rotulo: 'Todos' },
     { id: 'OPERADOR', rotulo: 'Operadores' },
+    { id: 'DIRETORIA', rotulo: 'Diretoria' },
     { id: 'ADMINISTRADOR', rotulo: 'Administradores' },
     { id: 'outros', rotulo: 'Estações e TV' },
-  ];
+  ].filter((f) => f.id !== 'ADMINISTRADOR' || this.souAdminSistema) as { id: FiltroUsuario; rotulo: string; dica?: string }[];
 
   private passaFiltro(u: Usuario, f: FiltroUsuario): boolean {
     switch (f) {
       case 'todos': return true;
       case 'OPERADOR':
+      case 'DIRETORIA':
       case 'ADMINISTRADOR': return u.perfil === f;
       case 'outros': return u.perfil === 'ESTACAO' || u.perfil === 'TV';
     }
@@ -118,7 +126,7 @@ export class UsuarioListComponent implements OnInit {
   }
 
   perfilTexto(perfil: string): string {
-    return PERFIL_TEXTO[perfil] ?? perfil;
+    return ROTULO_PERFIL[perfil] ?? perfil;
   }
 
   turnoTexto(turno: string | null): string {

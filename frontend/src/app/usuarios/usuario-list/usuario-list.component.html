@@ -164,7 +164,10 @@
                   <span class="oq-form-field__label">Perfil</span>
                   <select name="perfil" [(ngModel)]="form.perfil">
                     <option value="OPERADOR">Operador</option>
-                    <option value="ADMINISTRADOR">Administrador</option>
+                    <option value="DIRETORIA">Diretoria</option>
+                    @if (souAdminSistema) {
+                      <option value="ADMINISTRADOR">Administrador do sistema</option>
+                    }
                     <option value="ESTACAO">Estação</option>
                     <option value="TV">TV (painel de acompanhamento)</option>
                   </select>
@@ -183,7 +186,7 @@
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Empresa</span>
                   @if (form.perfil === 'ADMINISTRADOR') {
-                    <select name="empresaAdm" disabled><option>Todas (administrador)</option></select>
+                    <select name="empresaAdm" disabled><option>Todas (administrador do sistema)</option></select>
                   } @else if (empresasSankhya().length === 0) {
                     <span class="oq-form-hint">Não foi possível ler as empresas do Sankhya.</span>
                   } @else {

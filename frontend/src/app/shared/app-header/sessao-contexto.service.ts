@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../auth/auth.service';
+import { ROTULO_PERFIL } from '../../auth/auth.model';
 import { VERSAO } from './versao.gerada';
 
 export interface OperadorInfo {
@@ -21,7 +22,6 @@ export interface UnidadeInfo {
 }
 
 const ROTULO_TURNO: Record<string, string> = { MANHA: 'Manhã', NOITE: 'Noite' };
-const ROTULO_PERFIL: Record<string, string> = { ADMINISTRADOR: 'Administrador', OPERADOR: 'Operador', ESTACAO: 'Estação', TV: 'TV' };
 
 function iniciaisDe(nome: string): string {
   const partes = nome.trim().split(/\s+/).filter(Boolean);

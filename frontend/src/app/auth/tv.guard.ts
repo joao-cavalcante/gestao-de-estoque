@@ -1,8 +1,9 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
+import { ehGestor } from './auth.model';
 
-/** Permissão TV_CONFERENCIA (mesma regra do backend podeVerTv): perfil TV ou ADMINISTRADOR. */
+/** Permissão TV_CONFERENCIA (mesma regra do backend podeVerTv): perfil TV, ADMINISTRADOR ou DIRETORIA. */
 export const tvGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -11,7 +12,7 @@ export const tvGuard: CanActivateFn = () => {
     return false;
   }
   const perfil = auth.usuario()?.perfil;
-  if (perfil === 'TV' || perfil === 'ADMINISTRADOR') return true;
+  if (perfil === 'TV' || ehGestor(perfil)) return true;
   router.navigate(['/fila-tarefas']);
   return false;
 };
