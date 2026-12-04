@@ -1,0 +1,519 @@
+// Mesa de administração (04/12/2026) — esqueleto das telas de cadastro da Torre (Usuários, Balanças), no padrão das
+// telas novas (Recebimento, Pesagem, Liberação, Auditoria): título com ícone, busca e filtros em abas na barra; tabela
+// única em Inter, sem caixa alta; estado escrito com ícone; seleção = fundo leve; cadastro no painel à direita (no
+// tablet em pé/celular: lista OU painel). Cada tela inclui este arquivo em styleUrls e acrescenta só o que é dela.
+:host {
+  display: block;
+  height: 100%;
+}
+
+// ─── Barra ───
+.ma-topo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 24px;
+}
+
+.ma-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 6px 0 0;
+  font-family: var(--oq-font-display);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--oq-text-primary);
+}
+
+.ma-titulo__icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--oq-radius-block, 8px);
+  background: color-mix(in srgb, var(--oq-brand) 10%, transparent);
+  color: var(--oq-brand-text);
+}
+
+.ma-busca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 300px;
+  height: 34px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-block);
+  background: var(--oq-surface);
+  color: var(--oq-text-secondary);
+
+  &:focus-within { border-color: var(--oq-brand-accent); }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-family: var(--oq-font-body);
+    font-size: 13px;
+    color: var(--oq-text-primary);
+
+    &::placeholder { color: var(--oq-text-secondary); }
+  }
+}
+
+.ma-filtros {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-block);
+  overflow: hidden;
+  background: var(--oq-surface);
+}
+
+.ma-filtro {
+  padding: 7px 12px;
+  border: none;
+  border-right: 1px solid var(--oq-border);
+  background: transparent;
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--oq-text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:last-child { border-right: none; }
+  &:hover:not(.ma-filtro--ativo) { color: var(--oq-text-primary); }
+}
+
+.ma-filtro--ativo { background: var(--oq-brand); color: var(--oq-brand-ink); }
+
+.ma-filtro__qtd {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-family: var(--oq-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+
+// Filtro de empresa: mesmo desenho do seletor de balança da Pesagem (rótulo | select).
+.ma-empresa {
+  display: flex;
+  align-items: stretch;
+  height: 34px;
+  box-sizing: border-box;
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-input);
+  background: var(--oq-surface);
+
+  &:focus-within { border-color: var(--oq-brand-accent); }
+
+  select {
+    min-width: 160px;
+    max-width: 260px;
+    padding: 0 10px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-family: var(--oq-font-body);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--oq-text-primary);
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  option { font-weight: 400; background: var(--oq-surface); }
+}
+
+.ma-empresa__rotulo {
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid var(--oq-border);
+  background: var(--oq-surface-2);
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--oq-text-secondary);
+}
+
+.ma-topo__acoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+// ─── Botões ───
+.ma-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--oq-border-strong);
+  border-radius: var(--oq-radius-input);
+  background: var(--oq-surface);
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oq-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { border-color: var(--oq-text-secondary); }
+  &:disabled { opacity: 0.5; cursor: not-allowed; }
+}
+
+.ma-btn--cheio {
+  border-color: var(--oq-brand);
+  background: var(--oq-brand);
+  color: var(--oq-brand-ink);
+
+  &:hover:not(:disabled) { border-color: var(--oq-brand-hover); background: var(--oq-brand-hover); }
+}
+
+.ma-btn--perigo {
+  color: var(--oq-critical-foreground);
+
+  &:hover:not(:disabled) { border-color: var(--oq-critical); }
+}
+
+.ma-btn--perigo-cheio {
+  border-color: var(--oq-critical);
+  background: var(--oq-critical);
+  color: #fff;
+}
+
+.ma-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--oq-border);
+  border-radius: var(--oq-radius-block);
+  background: var(--oq-surface);
+  color: var(--oq-text-secondary);
+  cursor: pointer;
+
+  &:hover { color: var(--oq-text-primary); }
+}
+
+.ma-link {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--oq-brand-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+// ─── Mesa: lista + painel ───
+.ma-mesa {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.ma-mesa--aberta { grid-template-columns: minmax(0, 1fr) minmax(380px, 460px); }
+
+.ma-lista {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ma-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 14px 24px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--oq-success-foreground);
+
+  span { flex: 1; }
+}
+
+.ma-aviso--erro { color: var(--oq-critical-foreground); }
+
+.ma-aviso__fechar {
+  border: 0;
+  background: none;
+  padding: 2px;
+  color: var(--oq-text-secondary);
+  cursor: pointer;
+}
+
+.ma-rolagem {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 24px 24px;
+}
+
+.ma-msg {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--oq-text-secondary);
+}
+
+.ma-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--oq-surface);
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  color: var(--oq-text-primary);
+
+  th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--oq-border-strong);
+    background: var(--oq-bg-page);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--oq-text-secondary);
+  }
+
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--oq-border);
+    vertical-align: middle;
+  }
+
+  tbody tr {
+    cursor: pointer;
+
+    &:hover { background: var(--oq-surface-2); }
+
+    &:focus-visible {
+      outline: 2px solid var(--oq-brand-accent);
+      outline-offset: -2px;
+    }
+  }
+
+  tr.ma-sel { background: color-mix(in srgb, var(--oq-brand-accent) 10%, var(--oq-surface)); }
+
+  tr.ma-inativo td:not(.ma-col-sel) { color: var(--oq-text-secondary); }
+}
+
+.ma-col-sel {
+  width: 32px;
+  padding-right: 0 !important;
+  cursor: default;
+
+  input { cursor: pointer; }
+  input:disabled { cursor: not-allowed; }
+}
+
+.ma-nome {
+  b { font-weight: 600; }
+
+  small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--oq-text-secondary);
+  }
+}
+
+.ma-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ma-empresas {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ma-vazio { color: var(--oq-text-secondary); }
+
+.ma-t--atencao {
+  font-weight: 600;
+  color: var(--oq-warning-foreground);
+}
+
+.ma-situacao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--oq-text-secondary);
+}
+
+.ma-situacao--ok { color: var(--oq-success-foreground); }
+
+// ─── Painel ───
+.ma-painel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--oq-border);
+  background: var(--oq-surface);
+}
+
+.ma-painel__topo {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 20px 12px;
+  border-bottom: 1px solid var(--oq-border);
+}
+
+.ma-painel__cabecalho {
+  flex: 1;
+  min-width: 0;
+}
+
+.ma-painel__nome {
+  margin: 0;
+  font-family: var(--oq-font-body);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--oq-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ma-painel__meta {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--oq-text-secondary);
+}
+
+.ma-painel__form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ma-painel__corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 20px 16px;
+}
+
+.ma-bloco {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+
+  & + & { border-top: 1px solid var(--oq-border); }
+}
+
+.ma-bloco__titulo {
+  margin: 0;
+  font-family: var(--oq-font-body);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--oq-text-primary);
+}
+
+.ma-duas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+
+  @media (max-width: 480px) { grid-template-columns: 1fr; }
+}
+
+.ma-campo-acao {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+
+  input { flex: 1; min-width: 0; }
+  .ma-btn { height: 100%; min-height: 34px; }
+}
+
+.ma-texto {
+  margin: 0;
+  font-size: 13px;
+  color: var(--oq-text-secondary);
+}
+
+.ma-acoes-linha {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ma-painel__rodape {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--oq-border);
+  background: var(--oq-surface);
+}
+
+.ma-rodape__msg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ma-rodape__msg--erro { color: var(--oq-critical-foreground); }
+.ma-rodape__msg--ok { color: var(--oq-success-foreground); }
+
+// Com o painel aberto, a tabela perde as colunas secundárias até ter espaço.
+@media (max-width: 1499px) {
+  .ma-mesa--aberta .ma-col-opc { display: none; }
+}
+
+// Tablet em pé / celular: lista OU painel.
+@media (max-width: 899px) {
+  .ma-mesa--aberta {
+    grid-template-columns: 1fr;
+
+    .ma-lista { display: none; }
+  }
+
+  .ma-painel { border-left: 0; }
+
+  .ma-topo { padding: 10px 16px; }
+  .ma-topo__acoes { margin-left: 0; }
+  .ma-busca { flex: 1 1 100%; }
+  .ma-rolagem { padding: 12px 12px 24px; }
+  .ma-aviso { margin: 12px 12px 0; }
+  .ma-col-opc { display: none; }
+}

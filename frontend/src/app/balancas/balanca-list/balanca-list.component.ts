@@ -1,18 +1,23 @@
-import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, forkJoin, of } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
 import { BalancaService } from '../balanca.service';
 import { Balanca, SalvarBalancaRequest, TipoComunicacao } from '../balanca.model';
 import { LocalScaleService, StatusBalanca } from '../local-scale.service';
-import { OqPanelSectionComponent } from '../../conferencia/oq-panel-section/oq-panel-section.component';
-import { OqStatusChipComponent } from '../../conferencia/oq-status-chip/oq-status-chip.component';
-import { OqIconComponent, OqIconName } from '../../shared/icons/oq-icon.component';
+import { OqIconComponent } from '../../shared/icons/oq-icon.component';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
-import { OqSkeletonComponent } from '../../shared/oq-skeleton/oq-skeleton.component';
-import { OqUsuariosAutorizadosComponent } from '../../shared/oq-usuarios-autorizados/oq-usuarios-autorizados.component';
 import { UsuarioService } from '../../usuarios/usuario.service';
 import { Usuario } from '../../usuarios/usuario.model';
+import { ROTULO_PERFIL, ehGestor } from '../../auth/auth.model';
+
+const ROTULO_TIPO: Record<TipoComunicacao, string> = {
+  SERIAL_RS232: 'Serial RS232',
+  SERIAL_USB: 'Serial USB',
+  HTTP: 'HTTP',
+  TOLEDO_TCP: 'Toledo TCP',
+};
 
 /** Form usado tanto pra criar quanto editar — mesmos campos do sistema atual (balanca.dto.ts). */
 interface FormBalanca {
@@ -46,8 +51,9 @@ function formVazio(): FormBalanca {
 @Component({
   selector: 'app-balanca-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, OqPanelSectionComponent, OqStatusChipComponent, OqIconComponent, OqSpinnerComponent, OqSkeletonComponent, OqUsuariosAutorizadosComponent],
+  imports: [CommonModule, FormsModule, OqIconComponent, OqSpinnerComponent],
   templateUrl: './balanca-list.component.html',
+  styleUrls: ['../../shared/mesa-admin/mesa-admin.scss', './balanca-list.component.scss'],
 })
 export class BalancaListComponent implements OnInit, OnDestroy {
   private readonly service = inject(BalancaService);
@@ -80,53 +86,133 @@ export class BalancaListComponent implements OnInit, OnDestroy {
 
   private subPortas: Subscription | null = null;
 
-  // ─── Usuários autorizados — balança sem usuário = todos usam ─────────────
+  // ─── Quem usa cada balança (04/12/2026) ───────────────────────────────────
+  // Regra do backend (PermissoesRecurso): balança sem ninguém vinculado = livre, todos usam; com vínculo = só eles.
+  // Administrador e Diretoria usam todas (não entram na grade). Cada clique grava na hora a lista da balança.
   private readonly usuarioService = inject(UsuarioService);
+  readonly rotuloPerfil: Partial<Record<string, string>> = ROTULO_PERFIL;
+  readonly visao = signal<'balancas' | 'usuarios'>('balancas');
+  readonly busca = signal('');
   usuarios = signal<Usuario[]>([]);
-  usuariosBalanca = signal<{ balanca: Balanca; selecionados: string[] } | null>(null);
-  salvandoUsuarios = signal(false);
-  erroUsuarios = signal<string | null>(null);
+  /** balancaId → ids vinculados (lista COMPLETA do backend, inclusive quem esta tela não mostra). */
+  readonly vinculos = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+  /** Balança cuja lista está sendo gravada (trava os cliques dela). */
+  readonly gravandoBalanca = signal<string | null>(null);
   erroLista = signal<string | null>(null);
 
-  abrirUsuarios(balanca: Balanca): void {
+  /** Pessoas e estações que entram na escolha: ativas (ou já vinculadas), menos quem usa todas e a TV. */
+  readonly pessoas = computed(() => {
+    const ligados = new Set([...this.vinculos().values()].flatMap((v) => [...v]));
+    const ordem = (p: string) => (p === 'OPERADOR' ? 0 : 1);
+    return this.usuarios()
+      .filter((u) => !ehGestor(u.perfil) && u.perfil !== 'TV' && (u.ativo || ligados.has(u.id)))
+      .sort((a, b) => ordem(a.perfil) - ordem(b.perfil) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+  });
+
+  readonly pessoasVisiveis = computed(() => {
+    const termo = this.normalizar(this.busca());
+    if (!termo) return this.pessoas();
+    return this.pessoas().filter((u) => this.normalizar(u.nome).includes(termo) || this.normalizar(u.email).includes(termo) || (u.crachaoCodigo ?? '').includes(termo));
+  });
+
+  readonly balancasVisiveis = computed(() => {
+    const termo = this.normalizar(this.busca());
+    const lista = [...this.balancas()].sort((a, b) => Number(b.ativo) - Number(a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    if (!termo || this.visao() !== 'balancas') return lista;
+    return lista.filter((b) => [b.nome, b.fabricante ?? '', this.endereco(b)].some((t) => this.normalizar(t).includes(termo)));
+  });
+
+  /** Colunas da grade: só balanças ativas (inativa não aparece na conferência). */
+  readonly colunas = computed(() => this.balancasVisiveis().filter((b) => b.ativo));
+
+  usa(balancaId: string, usuarioId: string): boolean {
+    return this.vinculos().get(balancaId)?.has(usuarioId) ?? false;
+  }
+
+  livre(balancaId: string): boolean {
+    return (this.vinculos().get(balancaId)?.size ?? 0) === 0;
+  }
+
+  /** Nomes de quem usa (para a tabela). */
+  quemUsa(b: Balanca): string {
+    const ids = this.vinculos().get(b.id);
+    if (!ids?.size) return '';
+    const nomes = this.usuarios().filter((u) => ids.has(u.id)).map((u) => u.nome.split(' ')[0]);
+    return nomes.join(', ');
+  }
+
+  qtdUsuarios(b: Balanca): number {
+    return this.vinculos().get(b.id)?.size ?? b.usuariosAutorizados ?? 0;
+  }
+
+  private carregarVinculos(bs: Balanca[]): void {
+    if (!bs.length) return;
+    forkJoin(
+      bs.map((b) =>
+        this.service.listarUsuarios(b.id).pipe(
+          map((r) => [b.id, new Set(r.usuarioIds)] as const),
+          catchError(() => of([b.id, new Set<string>()] as const)),
+        ),
+      ),
+    ).subscribe((pares) => this.vinculos.set(new Map(pares)));
+  }
+
+  alternarUso(b: Balanca, u: Usuario): void {
+    if (this.gravandoBalanca()) return;
+    const atual = new Set(this.vinculos().get(b.id) ?? []);
+    if (atual.has(u.id)) atual.delete(u.id);
+    else atual.add(u.id);
+    this.gravandoBalanca.set(b.id);
     this.erroLista.set(null);
-    this.erroUsuarios.set(null);
-    this.service.listarUsuarios(balanca.id).subscribe({
+    this.service.definirUsuarios(b.id, [...atual]).subscribe({
       next: ({ usuarioIds }) => {
-        const abrir = () => this.usuariosBalanca.set({ balanca, selecionados: usuarioIds });
-        if (this.usuarios().length) return abrir();
-        this.usuarioService.listar().subscribe({
-          next: (lista) => {
-            this.usuarios.set(lista);
-            abrir();
-          },
-          error: (err) => this.erroLista.set(err.error?.erro ?? 'Não foi possível carregar os usuários'),
-        });
+        const m = new Map(this.vinculos());
+        m.set(b.id, new Set(usuarioIds));
+        this.vinculos.set(m);
+        this.balancas.update((l) => l.map((x) => (x.id === b.id ? { ...x, usuariosAutorizados: usuarioIds.length } : x)));
+        this.gravandoBalanca.set(null);
       },
-      error: (err) => this.erroLista.set(err.error?.erro ?? 'Não foi possível carregar os usuários da balança'),
+      error: (err) => {
+        this.gravandoBalanca.set(null);
+        this.erroLista.set(err.error?.erro ?? `Não foi possível gravar quem usa ${b.nome}.`);
+      },
     });
   }
 
-  salvarUsuarios(ids: string[]): void {
-    const atual = this.usuariosBalanca();
-    if (!atual || this.salvandoUsuarios()) return;
-    this.salvandoUsuarios.set(true);
-    this.erroUsuarios.set(null);
-    this.service.definirUsuarios(atual.balanca.id, ids).subscribe({
-      next: ({ usuarioIds }) => {
-        this.balancas.update((l) => l.map((b) => (b.id === atual.balanca.id ? { ...b, usuariosAutorizados: usuarioIds.length } : b)));
-        this.salvandoUsuarios.set(false);
-        this.usuariosBalanca.set(null);
+  /** Libera a balança para todos (apaga a lista). */
+  liberarParaTodos(b: Balanca): void {
+    if (this.gravandoBalanca() || this.livre(b.id)) return;
+    this.gravandoBalanca.set(b.id);
+    this.erroLista.set(null);
+    this.service.definirUsuarios(b.id, []).subscribe({
+      next: () => {
+        const m = new Map(this.vinculos());
+        m.set(b.id, new Set());
+        this.vinculos.set(m);
+        this.balancas.update((l) => l.map((x) => (x.id === b.id ? { ...x, usuariosAutorizados: 0 } : x)));
+        this.gravandoBalanca.set(null);
       },
       error: (err) => {
-        this.salvandoUsuarios.set(false);
-        this.erroUsuarios.set(err.error?.erro ?? 'Não foi possível salvar os usuários autorizados');
+        this.gravandoBalanca.set(null);
+        this.erroLista.set(err.error?.erro ?? `Não foi possível liberar ${b.nome}.`);
       },
     });
+  }
+
+  rotuloTipo(t: TipoComunicacao): string {
+    return ROTULO_TIPO[t] ?? t;
+  }
+
+  private normalizar(t: string | null | undefined): string {
+    return (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   }
 
   ngOnInit(): void {
     this.carregar();
+    this.usuarioService.listar().subscribe({
+      next: (l) => this.usuarios.set(l),
+      error: (err) => this.erroLista.set(err.error?.erro ?? 'Não foi possível carregar os usuários.'),
+    });
     this.subPortas = this.agente.portas$.subscribe((portas) => {
       this.portasDisponiveis.set(portas);
       this.buscandoPortas.set(false);
@@ -159,6 +245,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       next: (bs) => {
         this.balancas.set(bs);
         this.carregando.set(false);
+        this.carregarVinculos(bs);
       },
       error: () => this.carregando.set(false),
     });
@@ -172,6 +259,8 @@ export class BalancaListComponent implements OnInit, OnDestroy {
     this.editandoId.set(null);
     this.form = formVazio();
     this.modalErro.set(null);
+    this.salvoOk.set(false);
+    this.pararLeitura();
     this.resetarTeste();
     this.modalAberto.set(true);
   }
@@ -200,6 +289,8 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       protocoloSerial: b.protocoloSerial ?? 'CONTINUO',
     };
     this.modalErro.set(null);
+    this.salvoOk.set(false);
+    this.pararLeitura();
     this.resetarTeste();
     this.modalAberto.set(true);
     if (this.ehSerial()) this.buscarPortas();
@@ -208,10 +299,20 @@ export class BalancaListComponent implements OnInit, OnDestroy {
   fecharModal(): void {
     this.pararLeitura();
     this.modalAberto.set(false);
+    this.editandoId.set(null);
   }
+
+  readonly salvoOk = signal(false);
+
+  /** Balança (versão salva) aberta no painel — null ao criar. */
+  readonly balancaAberta = computed(() => {
+    const id = this.editandoId();
+    return id ? (this.balancas().find((b) => b.id === id) ?? null) : null;
+  });
 
   salvar(): void {
     this.modalErro.set(null);
+    this.salvoOk.set(false);
     const ehHttp = this.form.tipoComunicacao === 'HTTP';
     const req: SalvarBalancaRequest = {
       nome: this.form.nome,
@@ -233,9 +334,11 @@ export class BalancaListComponent implements OnInit, OnDestroy {
     const id = this.editandoId();
     const obs = id ? this.service.atualizar(id, req) : this.service.criar(req);
     obs.subscribe({
-      next: () => {
+      next: (r) => {
         this.modalCarregando.set(false);
-        this.fecharModal();
+        // Painel continua aberto na balança salva (dá para testar a comunicação na sequência).
+        if (!id && r && typeof r === 'object' && 'id' in r) this.editandoId.set((r as Balanca).id);
+        this.salvoOk.set(true);
         this.carregar();
       },
       error: (err) => {
@@ -262,6 +365,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       next: () => {
         this.removendoCarregando.set(false);
         this.removendoBalanca.set(null);
+        if (this.editandoId() === b.id) this.fecharModal();
         this.carregar();
       },
       error: (err) => {
@@ -380,7 +484,4 @@ export class BalancaListComponent implements OnInit, OnDestroy {
       : `${b.portaCom ?? '—'} · ${b.baudRate ?? '—'}-${b.dataBits ?? '—'}${b.paridade ?? '—'}${b.stopBits ?? '—'} · ${b.protocoloSerial ?? '—'}`;
   }
 
-  iconePorTipo(tipo: TipoComunicacao): OqIconName {
-    return tipo === 'HTTP' ? 'sync' : 'scale';
-  }
 }

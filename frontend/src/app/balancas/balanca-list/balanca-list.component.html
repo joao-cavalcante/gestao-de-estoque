@@ -1,75 +1,171 @@
-<div class="oq-admin-page">
-  <oq-panel-section icon="scale" title="BALANÇAS" [count]="balancas().length">
-    <div class="oq-admin-toolbar">
-      <button type="button" class="oq-admin-btn oq-admin-btn--primary" (click)="abrirCriacao()">
-        <oq-icon name="scale" [size]="13" />
-        Nova balança
-      </button>
-    </div>
-
-    @if (carregando()) {
-      <ul class="oq-admin-lista" aria-busy="true">
-        <oq-skeleton variant="admin-row" [count]="5" />
-      </ul>
-    } @else if (balancas().length === 0) {
-      <div class="oq-empty-row">Nenhuma balança cadastrada</div>
-    } @else {
-      @if (erroLista()) { <span class="oq-form-hint oq-form-hint--erro">{{ erroLista() }}</span> }
-      <ul class="oq-admin-lista">
-        @for (b of balancas(); track b.id) {
-          <li class="oq-admin-row">
-            <oq-icon [name]="iconePorTipo(b.tipoComunicacao)" [size]="18" class="oq-admin-row__icon" />
-            <div class="oq-admin-row__main">
-              <span class="oq-admin-row__titulo">{{ b.nome }}</span>
-              <span class="oq-admin-row__sub">{{ b.tipoComunicacao }} · {{ endereco(b) }}</span>
-            </div>
-            <oq-status-chip [tone]="b.ativo ? 'success' : 'neutral'">{{ b.ativo ? 'ATIVA' : 'INATIVA' }}</oq-status-chip>
-            <button
-              type="button"
-              class="oq-admin-btn oq-admin-btn--outline"
-              (click)="abrirUsuarios(b)"
-              title="Usuários autorizados a usar esta balança na conferência (nenhum = todos)"
-            >
-              <oq-icon name="user" [size]="12" />
-              {{ b.usuariosAutorizados ? b.usuariosAutorizados + ' usuário(s)' : 'Todos' }}
-            </button>
-            <button type="button" class="oq-admin-btn oq-admin-btn--outline" (click)="abrirEdicao(b)">Configurar</button>
-            <button type="button" class="oq-admin-btn oq-admin-btn--outline" (click)="pedirExclusao(b)">
-              <oq-icon name="x" [size]="12" />
-            </button>
-          </li>
-        }
-      </ul>
-    }
-  </oq-panel-section>
-</div>
-
-@if (modalAberto()) {
-  <div class="oq-modal-backdrop" (click)="fecharModal()">
-    <div class="oq-modal oq-modal--wide" (click)="$event.stopPropagation()">
-      <div class="oq-modal__header">
-        <span class="oq-modal__titulo">{{ editandoId() ? 'Editar balança — ' + form.nome : 'Nova balança' }}</span>
-        <button type="button" class="oq-modal__fechar" (click)="fecharModal()">
-          <oq-icon name="x" [size]="12" />
+<!-- Balanças (04/12/2026): mesmo esqueleto da tela de Usuários (shared/mesa-admin) — tabela + painel à direita com
+     configuração, quem usa e teste; aba "Quem usa" = grade usuário × balança, cada clique grava na hora. -->
+<div class="oq-page">
+  <header class="oq-page__header">
+    <div class="ma-topo">
+      <h1 class="ma-titulo">
+        <span class="ma-titulo__icone" aria-hidden="true"><oq-icon name="scale" [size]="18" /></span>
+        Balanças
+      </h1>
+      <div class="ma-filtros" role="tablist" aria-label="Visão">
+        <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="visao() === 'balancas'" [attr.aria-selected]="visao() === 'balancas'" (click)="visao.set('balancas')">
+          Balanças <span class="ma-filtro__qtd">{{ balancas().length }}</span>
+        </button>
+        <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="visao() === 'usuarios'" [attr.aria-selected]="visao() === 'usuarios'" (click)="visao.set('usuarios'); fecharModal()">
+          Quem usa
         </button>
       </div>
+      <label class="ma-busca">
+        <oq-icon name="search" [size]="14" />
+        <input type="text" autocomplete="off" [placeholder]="visao() === 'balancas' ? 'Nome, fabricante ou porta' : 'Nome, e-mail ou crachá'"
+          aria-label="Buscar" [ngModel]="busca()" (ngModelChange)="busca.set($event)" />
+      </label>
+      <div class="ma-topo__acoes">
+        <button type="button" class="ma-btn ma-btn--cheio" (click)="visao.set('balancas'); abrirCriacao()">
+          <oq-icon name="scale" [size]="14" />
+          Nova balança
+        </button>
+      </div>
+    </div>
+  </header>
 
-      <form class="oq-modal__body oq-modal__body--split" #modalForm="ngForm" (ngSubmit)="salvar()">
-        <div class="oq-modal__coluna">
-          <div class="oq-form-card">
-            <div class="oq-form-card__titulo">Dados da Balança</div>
-            <div class="oq-form-card__body">
+  <div class="ma-mesa" [class.ma-mesa--aberta]="modalAberto()">
+    <section class="ma-lista" aria-label="Balanças">
+      @if (erroLista()) {
+        <p class="ma-aviso ma-aviso--erro" role="status">
+          <oq-icon name="circle-alert" [size]="14" />
+          <span>{{ erroLista() }}</span>
+          <button type="button" class="ma-aviso__fechar" (click)="erroLista.set(null)" aria-label="Fechar aviso"><oq-icon name="x" [size]="12" /></button>
+        </p>
+      }
+
+      <div class="ma-rolagem">
+        @if (carregando() && balancas().length === 0) {
+          <p class="ma-msg"><oq-spinner [size]="14" /> Carregando…</p>
+        } @else if (balancas().length === 0) {
+          <p class="ma-msg">Nenhuma balança cadastrada.</p>
+        } @else if (visao() === 'balancas') {
+          @if (balancasVisiveis().length === 0) {
+            <p class="ma-msg">Nenhuma balança com "{{ busca() }}". <button type="button" class="ma-link" (click)="busca.set('')">Limpar busca</button></p>
+          } @else {
+            <table class="ma-tabela">
+              <thead>
+                <tr>
+                  <th>Nome</th>
+                  <th>Comunicação</th>
+                  <th class="ma-col-opc">Conexão</th>
+                  <th>Quem usa</th>
+                  <th>Situação</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (b of balancasVisiveis(); track b.id) {
+                  <tr [class.ma-sel]="editandoId() === b.id" [class.ma-inativo]="!b.ativo" tabindex="0" (click)="abrirEdicao(b)" (keydown.enter)="abrirEdicao(b)">
+                    <td class="ma-nome">
+                      <b>{{ b.nome }}</b>
+                      @if (b.fabricante) { <small>{{ b.fabricante }}</small> }
+                    </td>
+                    <td>{{ rotuloTipo(b.tipoComunicacao) }}</td>
+                    <td class="ma-col-opc ma-num">{{ endereco(b) }}</td>
+                    <td>
+                      @if (qtdUsuarios(b) === 0) {
+                        <span class="ma-vazio">Todos</span>
+                      } @else {
+                        <span class="bl-quem" [title]="quemUsa(b)"><b>{{ qtdUsuarios(b) }}</b> {{ quemUsa(b) }}</span>
+                      }
+                    </td>
+                    <td>
+                      <span class="ma-situacao" [class.ma-situacao--ok]="b.ativo">
+                        <oq-icon [name]="b.ativo ? 'check' : 'circle'" [size]="13" />
+                        {{ b.ativo ? 'Ativa' : 'Inativa' }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        } @else {
+          <!-- Grade usuário × balança -->
+          <p class="bl-explica">
+            Marque quem usa cada balança na conferência. Balança sem ninguém marcado fica <b>livre para todos</b>.
+            Administrador do sistema e Diretoria usam todas.
+          </p>
+          @if (colunas().length === 0) {
+            <p class="ma-msg">Nenhuma balança ativa.</p>
+          } @else if (pessoasVisiveis().length === 0) {
+            <p class="ma-msg">Nenhum usuário com "{{ busca() }}". <button type="button" class="ma-link" (click)="busca.set('')">Limpar busca</button></p>
+          } @else {
+            <table class="ma-tabela bl-grade">
+              <thead>
+                <tr>
+                  <th class="bl-grade__pessoa">Usuário</th>
+                  @for (b of colunas(); track b.id) {
+                    <th class="bl-grade__col">
+                      <span class="bl-grade__balanca" [title]="b.nome">{{ b.nome }}</span>
+                      @if (gravandoBalanca() === b.id) {
+                        <span class="bl-grade__estado"><oq-spinner [size]="11" /> Gravando…</span>
+                      } @else if (livre(b.id)) {
+                        <span class="bl-grade__estado">Todos usam</span>
+                      } @else {
+                        <span class="bl-grade__estado bl-grade__estado--restrita">
+                          Só {{ vinculos().get(b.id)?.size }} ·
+                          <button type="button" class="ma-link" (click)="liberarParaTodos(b)" title="Apaga a lista: a balança fica livre para todos">liberar</button>
+                        </span>
+                      }
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (u of pessoasVisiveis(); track u.id) {
+                  <tr class="bl-grade__linha" [class.ma-inativo]="!u.ativo">
+                    <td class="ma-nome">
+                      <b>{{ u.nome }}</b>
+                      <small>{{ rotuloPerfil[u.perfil] ?? u.perfil }}{{ u.ativo ? '' : ' · inativo' }}</small>
+                    </td>
+                    @for (b of colunas(); track b.id) {
+                      <td class="bl-grade__celula">
+                        <input type="checkbox" [checked]="usa(b.id, u.id)" [disabled]="gravandoBalanca() !== null"
+                          [attr.aria-label]="u.nome + ' usa ' + b.nome" (change)="alternarUso(b, u)" />
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    </section>
+
+    @if (modalAberto()) {
+      <aside class="ma-painel" aria-live="polite" (keydown.escape)="fecharModal()">
+        <header class="ma-painel__topo">
+          <div class="ma-painel__cabecalho">
+            <h2 class="ma-painel__nome">{{ editandoId() ? (balancaAberta()?.nome ?? form.nome) : 'Nova balança' }}</h2>
+            @if (balancaAberta(); as b) {
+              <p class="ma-painel__meta">{{ rotuloTipo(b.tipoComunicacao) }} · {{ endereco(b) }}</p>
+            }
+          </div>
+          <button type="button" class="ma-icone" (click)="fecharModal()" aria-label="Fechar"><oq-icon name="x" [size]="15" /></button>
+        </header>
+
+        <form class="ma-painel__form" #modalForm="ngForm" (ngSubmit)="salvar()">
+          <div class="ma-painel__corpo">
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Balança</h3>
               <div class="oq-form-field">
                 <span class="oq-form-field__label">Nome</span>
                 <input name="nome" [(ngModel)]="form.nome" required />
               </div>
-              <div class="oq-form-row">
+              <div class="ma-duas">
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Fabricante</span>
                   <input name="fabricante" [(ngModel)]="form.fabricante" placeholder="ex: Toledo" />
                 </div>
                 <div class="oq-form-field">
-                  <span class="oq-form-field__label">Tipo de comunicação</span>
+                  <span class="oq-form-field__label">Comunicação</span>
                   <select name="tipo" [(ngModel)]="form.tipoComunicacao" (ngModelChange)="aoTrocarTipo()">
                     <option value="HTTP">HTTP</option>
                     <option value="SERIAL_USB">Serial USB</option>
@@ -78,13 +174,11 @@
                   </select>
                 </div>
               </div>
-            </div>
-          </div>
+            </section>
 
           @if (ehSerial()) {
-            <div class="oq-form-card">
-              <div class="oq-form-card__titulo">Configuração da Porta Serial</div>
-              <div class="oq-form-card__body">
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Porta serial</h3>
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Porta COM</span>
                   <div class="oq-form-porta-com">
@@ -97,7 +191,7 @@
                         <option [value]="form.portaCom">{{ form.portaCom }}</option>
                       }
                     </select>
-                    <button type="button" class="oq-modal__fechar" [disabled]="buscandoPortas()" (click)="buscarPortas()" title="Atualizar portas">
+                    <button type="button" class="ma-icone" [disabled]="buscandoPortas()" (click)="buscarPortas()" title="Atualizar portas">
                       <oq-icon name="sync" [size]="12" [class.oq-spin]="buscandoPortas()" />
                     </button>
                   </div>
@@ -136,12 +230,10 @@
                     <option value="PRT2">PRT2</option>
                   </select>
                 </div>
-              </div>
-            </div>
+            </section>
           } @else {
-            <div class="oq-form-card">
-              <div class="oq-form-card__titulo">Configuração de Rede</div>
-              <div class="oq-form-card__body">
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Rede</h3>
                 <div class="oq-form-row">
                   <div class="oq-form-field">
                     <span class="oq-form-field__label">IP</span>
@@ -160,18 +252,29 @@
                 } @else {
                   <span class="oq-form-hint">Toledo TCP: protocolo SICS — o driver envia o comando "SI" e lê a resposta do equipamento.</span>
                 }
-              </div>
-            </div>
+            </section>
           }
 
-          @if (modalErro()) {
-            <span class="oq-modal-erro">{{ modalErro() }}</span>
-          }
-        </div>
+            @if (balancaAberta(); as b) {
+              <section class="ma-bloco">
+                <h3 class="ma-bloco__titulo">Quem usa</h3>
+                <p class="ma-texto">
+                  @if (livre(b.id)) { Livre: todos usam. Marque abaixo para deixar só com quem você escolher. }
+                  @else { Só os marcados usam ({{ vinculos().get(b.id)?.size }}). <button type="button" class="ma-link" (click)="liberarParaTodos(b)">Liberar para todos</button> }
+                </p>
+                <div class="bl-pessoas">
+                  @for (u of pessoas(); track u.id) {
+                    <label class="bl-pessoa" [class.ma-inativo]="!u.ativo">
+                      <input type="checkbox" [checked]="usa(b.id, u.id)" [disabled]="gravandoBalanca() !== null" (change)="alternarUso(b, u)" />
+                      <span><b>{{ u.nome }}</b> <small>{{ rotuloPerfil[u.perfil] ?? u.perfil }}</small></span>
+                    </label>
+                  }
+                </div>
+                <span class="oq-form-hint">Cada marcação grava na hora. Administrador do sistema e Diretoria usam todas.</span>
+              </section>
 
-        <div class="oq-modal__coluna">
-          <div class="oq-form-card">
-            <div class="oq-form-card__titulo">Teste de Comunicação</div>
+              <section class="ma-bloco">
+                <h3 class="ma-bloco__titulo">Teste de comunicação</h3>
             <div class="oq-test-status">
               <span class="oq-test-dot" [class.oq-test-dot--conectando]="statusTeste() === 'conectando'"
                     [class.oq-test-dot--conectado]="statusTeste() === 'conectado'"
@@ -182,37 +285,30 @@
               <span class="oq-peso-display__valor">{{ pesoAtual() !== null ? (pesoAtual()! | number: '1.3-3') : '—' }}</span>
               <span class="oq-peso-display__unidade">kg</span>
             </div>
-            <div class="oq-form-card__body">
+            <div class="ma-acoes-linha">
               @if (form.tipoComunicacao === 'HTTP') {
-                <button type="button" class="oq-admin-btn oq-admin-btn--outline" [disabled]="!editandoId()" (click)="testarHttp()">
-                  Testar Conexão
+                <button type="button" class="ma-btn" [disabled]="!editandoId()" (click)="testarHttp()">
+                  Testar conexão
                 </button>
                 @if (!editandoId()) {
                   <span class="oq-form-hint">Salve a configuração para habilitar o teste.</span>
                 }
               } @else {
                 @if (!lendoSerial()) {
-                  <button type="button" class="oq-admin-btn oq-admin-btn--outline" [disabled]="!editandoId()" (click)="iniciarLeituraSerial()">
-                    Iniciar Leitura
+                  <button type="button" class="ma-btn" [disabled]="!editandoId()" (click)="iniciarLeituraSerial()">
+                    Iniciar leitura
                   </button>
                   @if (!editandoId()) {
                     <span class="oq-form-hint">Salve a configuração para habilitar a leitura via agente local.</span>
                   }
                 } @else {
-                  <button type="button" class="oq-admin-btn oq-admin-btn--primary" [disabled]="pesoAtual() === null" (click)="capturarPeso()">Capturar</button>
-                  <button type="button" class="oq-admin-btn oq-admin-btn--outline" (click)="pararLeitura()">Parar Leitura</button>
+                  <button type="button" class="ma-btn ma-btn--cheio" [disabled]="pesoAtual() === null" (click)="capturarPeso()">Capturar</button>
+                  <button type="button" class="ma-btn" (click)="pararLeitura()">Parar leitura</button>
                 }
               }
             </div>
-          </div>
-
-          <div class="oq-form-card">
-            <div class="oq-form-card__titulo">
-              Log de Comunicação
-              <button type="button" class="oq-modal__fechar" style="float:right" (click)="limparLog()">
-                <oq-icon name="x" [size]="10" />
-              </button>
-            </div>
+                <details class="bl-log">
+                  <summary>Log de comunicação ({{ logs().length }}) <button type="button" class="ma-link" (click)="limparLog(); $event.preventDefault()">limpar</button></summary>
             <div class="oq-log-terminal">
               @if (logs().length === 0) {
                 <span>Aguardando comunicação…</span>
@@ -224,24 +320,36 @@
                 }
               }
             </div>
-          </div>
-        </div>
+                </details>
+              </section>
 
-        <div class="oq-modal__footer" style="grid-column: 1 / -1;">
-          <button type="button" class="oq-admin-btn oq-admin-btn--outline" (click)="fecharModal()">Cancelar</button>
-          <button type="submit" class="oq-admin-btn oq-admin-btn--primary" [disabled]="modalForm.invalid || modalCarregando()">
-            @if (modalCarregando()) {
-              <oq-spinner [size]="12" />
-              Salvando…
+              <section class="ma-bloco">
+                <h3 class="ma-bloco__titulo">Excluir</h3>
+                <div class="ma-acoes-linha">
+                  <button type="button" class="ma-btn ma-btn--perigo" (click)="pedirExclusao(b)">Excluir balança</button>
+                </div>
+              </section>
             } @else {
-              Salvar
+              <p class="ma-texto">Salve a balança para escolher quem usa e testar a comunicação.</p>
             }
-          </button>
-        </div>
-      </form>
-    </div>
+          </div>
+
+          <footer class="ma-painel__rodape">
+            @if (modalErro()) {
+              <span class="ma-rodape__msg ma-rodape__msg--erro"><oq-icon name="circle-alert" [size]="14" /> {{ modalErro() }}</span>
+            } @else if (salvoOk()) {
+              <span class="ma-rodape__msg ma-rodape__msg--ok"><oq-icon name="check" [size]="14" /> Salvo.</span>
+            }
+            <button type="button" class="ma-btn" (click)="fecharModal()">{{ editandoId() ? 'Fechar' : 'Cancelar' }}</button>
+            <button type="submit" class="ma-btn ma-btn--cheio" [disabled]="modalForm.invalid || modalCarregando()">
+              @if (modalCarregando()) { <oq-spinner [size]="12" /> Salvando… } @else { Salvar }
+            </button>
+          </footer>
+        </form>
+      </aside>
+    }
   </div>
-}
+</div>
 
 @if (removendoBalanca(); as balanca) {
   <div class="oq-modal-backdrop" (click)="cancelarExclusao()">
@@ -257,8 +365,8 @@
         <span class="oq-form-hint">Tem certeza que deseja excluir <strong>{{ balanca.nome }}</strong>? Essa ação não pode ser desfeita.</span>
       </div>
       <div class="oq-modal__footer">
-        <button type="button" class="oq-admin-btn oq-admin-btn--outline" (click)="cancelarExclusao()">Cancelar</button>
-        <button type="button" class="oq-admin-btn oq-admin-btn--primary" [disabled]="removendoCarregando()" (click)="confirmarExclusao()">
+        <button type="button" class="ma-btn" (click)="cancelarExclusao()">Cancelar</button>
+        <button type="button" class="ma-btn ma-btn--perigo-cheio" [disabled]="removendoCarregando()" (click)="confirmarExclusao()">
           @if (removendoCarregando()) {
             <oq-spinner [size]="12" />
             Excluindo…
@@ -271,15 +379,3 @@
   </div>
 }
 
-@if (usuariosBalanca(); as ua) {
-  <oq-usuarios-autorizados
-    [titulo]="ua.balanca.nome"
-    subtitulo="Só os usuários selecionados usam esta balança na conferência. Nenhum selecionado = todos."
-    [usuarios]="usuarios()"
-    [selecionadosIniciais]="ua.selecionados"
-    [salvando]="salvandoUsuarios()"
-    [erro]="erroUsuarios()"
-    (salvar)="salvarUsuarios($event)"
-    (fechar)="usuariosBalanca.set(null)"
-  />
-}

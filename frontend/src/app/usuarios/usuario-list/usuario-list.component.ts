@@ -37,7 +37,7 @@ function formVazio(): FormUsuario {
   standalone: true,
   imports: [FormsModule, OqIconComponent, OqSpinnerComponent, CrachaComponent],
   templateUrl: './usuario-list.component.html',
-  styleUrl: './usuario-list.component.scss',
+  styleUrls: ['../../shared/mesa-admin/mesa-admin.scss', './usuario-list.component.scss'],
 })
 export class UsuarioListComponent implements OnInit {
   private readonly service = inject(UsuarioService);

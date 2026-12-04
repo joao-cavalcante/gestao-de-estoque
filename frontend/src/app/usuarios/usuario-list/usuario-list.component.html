@@ -2,27 +2,27 @@
      filtros; tabela única; edição no painel à direita (antes: lista de linhas com 5 botões cada + modal). -->
 <div class="oq-page">
   <header class="oq-page__header">
-    <div class="us-topo">
-      <h1 class="us-titulo">
-        <span class="us-titulo__icone" aria-hidden="true"><oq-icon name="user" [size]="18" /></span>
+    <div class="ma-topo">
+      <h1 class="ma-titulo">
+        <span class="ma-titulo__icone" aria-hidden="true"><oq-icon name="user" [size]="18" /></span>
         Usuários
       </h1>
-      <label class="us-busca">
+      <label class="ma-busca">
         <oq-icon name="search" [size]="14" />
         <input type="text" autocomplete="off" placeholder="Nome, e-mail, crachá ou usuário Sankhya" aria-label="Buscar usuário"
           [ngModel]="busca()" (ngModelChange)="busca.set($event)" />
       </label>
-      <div class="us-filtros" role="tablist" aria-label="Filtro">
+      <div class="ma-filtros" role="tablist" aria-label="Filtro">
         @for (f of filtros; track f.id) {
-          <button type="button" role="tab" class="us-filtro" [class.us-filtro--ativo]="filtro() === f.id"
+          <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="filtro() === f.id"
             [attr.aria-selected]="filtro() === f.id" (click)="filtro.set(f.id)" [title]="f.dica ?? ''">
-            {{ f.rotulo }} <span class="us-filtro__qtd">{{ contagem()[f.id] }}</span>
+            {{ f.rotulo }} <span class="ma-filtro__qtd">{{ contagem()[f.id] }}</span>
           </button>
         }
       </div>
       @if (empresasSankhya().length > 1) {
-        <label class="us-empresa" title="Mostra quem vê a empresa (inclui quem vê todas)">
-          <span class="us-empresa__rotulo">Empresa</span>
+        <label class="ma-empresa" title="Mostra quem vê a empresa (inclui quem vê todas)">
+          <span class="ma-empresa__rotulo">Empresa</span>
           <select [ngModel]="empresaFiltro()" (ngModelChange)="empresaFiltro.set($event)" aria-label="Filtrar por empresa">
             <option [ngValue]="null">Todas</option>
             @for (e of empresasSankhya(); track e.codemp) {
@@ -31,13 +31,13 @@
           </select>
         </label>
       }
-      <div class="us-topo__acoes">
-        <button type="button" class="us-btn" [disabled]="selecionados().size === 0"
+      <div class="ma-topo__acoes">
+        <button type="button" class="ma-btn" [disabled]="selecionados().size === 0"
           title="Marque na lista os usuários com crachá" (click)="imprimirLote()">
           <oq-icon name="impressora" [size]="14" />
           Imprimir crachás{{ selecionados().size ? ' (' + selecionados().size + ')' : '' }}
         </button>
-        <button type="button" class="us-btn us-btn--cheio" (click)="abrirCriacao()">
+        <button type="button" class="ma-btn ma-btn--cheio" (click)="abrirCriacao()">
           <oq-icon name="user" [size]="14" />
           Novo usuário
         </button>
@@ -45,81 +45,81 @@
     </div>
   </header>
 
-  <div class="us-mesa" [class.us-mesa--aberta]="painelAberto()">
-    <section class="us-lista" aria-label="Usuários">
+  <div class="ma-mesa" [class.ma-mesa--aberta]="painelAberto()">
+    <section class="ma-lista" aria-label="Usuários">
       @if (avisoLista(); as aviso) {
-        <p class="us-aviso" [class.us-aviso--erro]="aviso.tom === 'erro'" role="status">
+        <p class="ma-aviso" [class.ma-aviso--erro]="aviso.tom === 'erro'" role="status">
           <oq-icon [name]="aviso.tom === 'erro' ? 'circle-alert' : 'check'" [size]="14" />
           <span>{{ aviso.texto }}</span>
-          <button type="button" class="us-aviso__fechar" (click)="avisoLista.set(null)" aria-label="Fechar aviso"><oq-icon name="x" [size]="12" /></button>
+          <button type="button" class="ma-aviso__fechar" (click)="avisoLista.set(null)" aria-label="Fechar aviso"><oq-icon name="x" [size]="12" /></button>
         </p>
       }
 
-      <div class="us-rolagem">
+      <div class="ma-rolagem">
         @if (carregando() && usuarios().length === 0) {
-          <p class="us-msg"><oq-spinner [size]="14" /> Carregando…</p>
+          <p class="ma-msg"><oq-spinner [size]="14" /> Carregando…</p>
         } @else if (usuarios().length === 0) {
-          <p class="us-msg">Nenhum usuário cadastrado.</p>
+          <p class="ma-msg">Nenhum usuário cadastrado.</p>
         } @else if (visiveis().length === 0) {
-          <p class="us-msg">
+          <p class="ma-msg">
             Nenhum usuário com esse filtro.
-            <button type="button" class="us-link" (click)="limparFiltros()">Limpar filtros</button>
+            <button type="button" class="ma-link" (click)="limparFiltros()">Limpar filtros</button>
           </p>
         } @else {
-          <table class="us-tabela">
+          <table class="ma-tabela">
             <thead>
               <tr>
-                <th class="us-col-sel">
+                <th class="ma-col-sel">
                   <input type="checkbox" [checked]="todosMarcados()" [indeterminate]="algunsMarcados()" [disabled]="comCrachaVisiveis().length === 0"
                     title="Marcar todos com crachá (para imprimir em lote)" aria-label="Marcar todos com crachá" (change)="alternarTodos()" />
                 </th>
                 <th>Nome</th>
                 <th>Perfil</th>
-                <th class="us-col-opc">Turno</th>
+                <th class="ma-col-opc">Turno</th>
                 <th>Usuário Sankhya</th>
                 <th>Crachá</th>
-                <th class="us-col-opc">Empresa</th>
+                <th class="ma-col-opc">Empresa</th>
                 <th>Situação</th>
               </tr>
             </thead>
             <tbody>
               @for (u of visiveis(); track u.id) {
-                <tr [class.us-sel]="editandoId() === u.id" [class.us-inativo]="!u.ativo" tabindex="0"
+                <tr [class.ma-sel]="editandoId() === u.id" [class.ma-inativo]="!u.ativo" tabindex="0"
                   (click)="abrirEdicao(u)" (keydown.enter)="abrirEdicao(u)">
-                  <td class="us-col-sel" (click)="$event.stopPropagation()">
+                  <td class="ma-col-sel" (click)="$event.stopPropagation()">
                     <input type="checkbox" [checked]="selecionados().has(u.id)" [disabled]="!u.crachaoCodigo"
                       [title]="u.crachaoCodigo ? 'Selecionar para imprimir o crachá em lote' : 'Sem código de crachá'"
                       [attr.aria-label]="'Selecionar crachá de ' + u.nome" (change)="alternarSelecao(u)" />
                   </td>
-                  <td class="us-nome">
+                  <td class="ma-nome">
                     <b>{{ u.nome }}</b>
                     <small>{{ u.email }}</small>
                   </td>
                   <td>{{ perfilTexto(u.perfil) }}</td>
-                  <td class="us-col-opc">{{ turnoTexto(u.turno) }}</td>
+                  <td class="ma-col-opc">{{ turnoTexto(u.turno) }}</td>
                   <td>
                     @if (u.codusuSankhya) {
-                      <span class="us-num" title="Vira o conferente no Sankhya ao finalizar">{{ u.codusuSankhya }}</span>
+                      <span class="ma-num" title="Vira o conferente no Sankhya ao finalizar">{{ u.codusuSankhya }}</span>
                     } @else if (u.perfil === 'OPERADOR') {
-                      <span class="us-t--atencao" title="Sem vínculo: a conferência não fica em nome dele no Sankhya">Sem vínculo</span>
+                      <span class="ma-t--atencao" title="Sem vínculo: a conferência não fica em nome dele no Sankhya">Sem vínculo</span>
                     } @else {
-                      <span class="us-vazio">—</span>
+                      <span class="ma-vazio">—</span>
                     }
                   </td>
                   <td>
-                    @if (u.crachaoCodigo) { <span class="us-num">{{ u.crachaoCodigo }}</span> } @else { <span class="us-vazio">—</span> }
+                    @if (u.crachaoCodigo) { <span class="ma-num">{{ u.crachaoCodigo }}</span> } @else { <span class="ma-vazio">—</span> }
                   </td>
-                  <td class="us-col-opc us-empresas">
+                  <td class="ma-col-opc ma-empresas">
                     @if (u.perfil === 'ADMINISTRADOR') {
                       Todas
                     } @else if (!u.empresas?.length) {
-                      <span class="us-t--atencao" title="Usuário sem empresa: escolha uma no cadastro">Sem empresa</span>
+                      <span class="ma-t--atencao" title="Usuário sem empresa: escolha uma no cadastro">Sem empresa</span>
                     } @else {
                       {{ nomesEmpresas(u) }}
                     }
                   </td>
                   <td>
-                    <span class="us-situacao" [class.us-situacao--ok]="u.ativo">
+                    <span class="ma-situacao" [class.ma-situacao--ok]="u.ativo">
                       <oq-icon [name]="u.ativo ? 'check' : 'circle'" [size]="13" />
                       {{ u.ativo ? 'Ativo' : 'Inativo' }}
                     </span>
@@ -133,24 +133,24 @@
     </section>
 
     @if (painelAberto()) {
-      <aside class="us-painel" aria-live="polite" (keydown.escape)="fecharPainel()">
-        <header class="us-painel__topo">
-          <div class="us-painel__cabecalho">
-            <h2 class="us-painel__nome">{{ editandoId() ? (usuarioAberto()?.nome ?? form.nome) : 'Novo usuário' }}</h2>
+      <aside class="ma-painel" aria-live="polite" (keydown.escape)="fecharPainel()">
+        <header class="ma-painel__topo">
+          <div class="ma-painel__cabecalho">
+            <h2 class="ma-painel__nome">{{ editandoId() ? (usuarioAberto()?.nome ?? form.nome) : 'Novo usuário' }}</h2>
             @if (usuarioAberto(); as u) {
-              <p class="us-painel__meta">
+              <p class="ma-painel__meta">
                 {{ perfilTexto(u.perfil) }} ·
-                <span class="us-situacao" [class.us-situacao--ok]="u.ativo">{{ u.ativo ? 'Ativo' : 'Inativo' }}</span>
+                <span class="ma-situacao" [class.ma-situacao--ok]="u.ativo">{{ u.ativo ? 'Ativo' : 'Inativo' }}</span>
               </p>
             }
           </div>
-          <button type="button" class="us-icone" (click)="fecharPainel()" aria-label="Fechar"><oq-icon name="x" [size]="15" /></button>
+          <button type="button" class="ma-icone" (click)="fecharPainel()" aria-label="Fechar"><oq-icon name="x" [size]="15" /></button>
         </header>
 
-        <form class="us-painel__form" #usForm="ngForm" (ngSubmit)="salvar()">
-          <div class="us-painel__corpo">
-            <section class="us-bloco">
-              <h3 class="us-bloco__titulo">Acesso</h3>
+        <form class="ma-painel__form" #usForm="ngForm" (ngSubmit)="salvar()">
+          <div class="ma-painel__corpo">
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Acesso</h3>
               <div class="oq-form-field">
                 <span class="oq-form-field__label">Nome</span>
                 <input name="nome" [(ngModel)]="form.nome" required />
@@ -159,7 +159,7 @@
                 <span class="oq-form-field__label">E-mail</span>
                 <input name="email" type="email" [(ngModel)]="form.email" required [disabled]="!!editandoId()" />
               </div>
-              <div class="us-duas">
+              <div class="ma-duas">
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Perfil</span>
                   <select name="perfil" [(ngModel)]="form.perfil">
@@ -179,10 +179,10 @@
               </div>
             </section>
 
-            <section class="us-bloco">
-              <h3 class="us-bloco__titulo">Operação</h3>
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Operação</h3>
               <!-- 04/12/2026: uma empresa por usuário, obrigatória; só o administrador vê todas. -->
-              <div class="us-duas">
+              <div class="ma-duas">
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Empresa</span>
                   @if (form.perfil === 'ADMINISTRADOR') {
@@ -216,16 +216,16 @@
               }
             </section>
 
-            <section class="us-bloco">
-              <h3 class="us-bloco__titulo">Sankhya</h3>
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Sankhya</h3>
               <div class="oq-form-field">
                 <span class="oq-form-field__label">Usuário Sankhya (CODUSU)</span>
-                <div class="us-campo-acao">
+                <div class="ma-campo-acao">
                   <input name="codusuSankhya" type="text" inputmode="numeric" placeholder="Vazio = sem vínculo"
                     [(ngModel)]="form.codusuSankhya"
                     title="Código do usuário no Sankhya (TSIUSU.CODUSU). Ao finalizar, a conferência fica em nome dele no Sankhya." />
                   @if (editandoId() && !form.codusuSankhya.trim()) {
-                    <button type="button" class="us-btn" [disabled]="criandoSankhya() !== null" (click)="criarNoSankhyaModal()"
+                    <button type="button" class="ma-btn" [disabled]="criandoSankhya() !== null" (click)="criarNoSankhyaModal()"
                       title="Cria o usuário no Sankhya (grupo 32 Logística/Separação) e preenche o CODUSU">
                       @if (criandoSankhya()) { <oq-spinner [size]="12" /> Criando… } @else { Criar no Sankhya e vincular }
                     </button>
@@ -235,16 +235,16 @@
               </div>
             </section>
 
-            <section class="us-bloco">
-              <h3 class="us-bloco__titulo">Crachá</h3>
+            <section class="ma-bloco">
+              <h3 class="ma-bloco__titulo">Crachá</h3>
               <div class="oq-form-field">
                 <span class="oq-form-field__label">Código do crachá (login nas estações — opcional)</span>
-                <div class="us-campo-acao">
+                <div class="ma-campo-acao">
                   <input name="crachaoCodigo" [(ngModel)]="form.crachaoCodigo" autocomplete="off"
                     [placeholder]="form.perfil === 'OPERADOR' ? 'Vazio = gera número automático' : 'Bipe o crachá aqui ou digite o código'" />
                   <!-- span segura o tooltip: botão desabilitado não dispara hover em alguns navegadores -->
                   <span [title]="bloqueioCracha ?? 'Imprimir crachá'">
-                    <button type="button" class="us-btn" [disabled]="!!bloqueioCracha" (click)="abrirPreviaCracha()">
+                    <button type="button" class="ma-btn" [disabled]="!!bloqueioCracha" (click)="abrirPreviaCracha()">
                       <oq-icon name="impressora" [size]="14" />
                       Imprimir crachá
                     </button>
@@ -257,29 +257,29 @@
             </section>
 
             @if (usuarioAberto(); as u) {
-              <section class="us-bloco">
-                <h3 class="us-bloco__titulo">Situação</h3>
-                <p class="us-texto">
+              <section class="ma-bloco">
+                <h3 class="ma-bloco__titulo">Situação</h3>
+                <p class="ma-texto">
                   {{ u.ativo ? 'Ativo: consegue entrar na Torre.' : 'Inativo: não consegue entrar; o histórico fica guardado.' }}
                 </p>
-                <div class="us-acoes-linha">
-                  <button type="button" class="us-btn" [disabled]="alternandoAtivo()" (click)="alternarAtivo(u)">
+                <div class="ma-acoes-linha">
+                  <button type="button" class="ma-btn" [disabled]="alternandoAtivo()" (click)="alternarAtivo(u)">
                     {{ u.ativo ? 'Desativar' : 'Ativar' }}
                   </button>
-                  <button type="button" class="us-btn us-btn--perigo" (click)="pedirExclusao(u)">Excluir usuário</button>
+                  <button type="button" class="ma-btn ma-btn--perigo" (click)="pedirExclusao(u)">Excluir usuário</button>
                 </div>
               </section>
             }
           </div>
 
-          <footer class="us-painel__rodape">
+          <footer class="ma-painel__rodape">
             @if (modalErro()) {
-              <span class="us-rodape__msg us-rodape__msg--erro"><oq-icon name="circle-alert" [size]="14" /> {{ modalErro() }}</span>
+              <span class="ma-rodape__msg ma-rodape__msg--erro"><oq-icon name="circle-alert" [size]="14" /> {{ modalErro() }}</span>
             } @else if (salvoOk()) {
-              <span class="us-rodape__msg us-rodape__msg--ok"><oq-icon name="check" [size]="14" /> Salvo.</span>
+              <span class="ma-rodape__msg ma-rodape__msg--ok"><oq-icon name="check" [size]="14" /> Salvo.</span>
             }
-            <button type="button" class="us-btn" (click)="fecharPainel()">{{ editandoId() ? 'Fechar' : 'Cancelar' }}</button>
-            <button type="submit" class="us-btn us-btn--cheio" [disabled]="usForm.invalid || modalCarregando()">
+            <button type="button" class="ma-btn" (click)="fecharPainel()">{{ editandoId() ? 'Fechar' : 'Cancelar' }}</button>
+            <button type="submit" class="ma-btn ma-btn--cheio" [disabled]="usForm.invalid || modalCarregando()">
               @if (modalCarregando()) { <oq-spinner [size]="12" /> Salvando… } @else { Salvar }
             </button>
           </footer>
@@ -291,43 +291,43 @@
 
 @if (crachaPrevia(); as u) {
   <div class="oq-modal-backdrop" (click)="fecharPreviaCracha()">
-    <div class="oq-modal us-cracha-modal" (click)="$event.stopPropagation()">
+    <div class="oq-modal ma-cracha-modal" (click)="$event.stopPropagation()">
       <div class="oq-modal__header">
         <span class="oq-modal__titulo">Crachá — {{ u.nome }}</span>
         <button type="button" class="oq-modal__fechar" (click)="fecharPreviaCracha()">
           <oq-icon name="x" [size]="12" />
         </button>
       </div>
-      <div class="oq-modal__body us-cracha">
+      <div class="oq-modal__body ma-cracha">
         <!-- Prévia em tamanho físico (mm); fundo branco fixo — é o que sai impresso, em qualquer tema. -->
-        <div class="us-cracha__mesa">
-          <svg #svgCracha xmlns="http://www.w3.org/2000/svg" class="us-cracha__svg" [attr.width]="crachaDim().w + 'mm'" [attr.height]="crachaDim().h + 'mm'"
+        <div class="ma-cracha__mesa">
+          <svg #svgCracha xmlns="http://www.w3.org/2000/svg" class="ma-cracha__svg" [attr.width]="crachaDim().w + 'mm'" [attr.height]="crachaDim().h + 'mm'"
                [attr.viewBox]="'0 0 ' + crachaDim().w + ' ' + crachaDim().h">
             <g appCracha [usuario]="u" [orientacao]="crachaOrientacao()" [furo]="crachaFuro()" [logo]="crachaLogo()"></g>
           </svg>
         </div>
-        <div class="us-cracha__opcao">
-          <span class="us-cracha__rotulo">Orientação</span>
-          <div class="us-filtros" role="tablist">
-            <button type="button" role="tab" class="us-filtro" [class.us-filtro--ativo]="crachaOrientacao() === 'horizontal'" (click)="crachaOrientacao.set('horizontal')">Horizontal</button>
-            <button type="button" role="tab" class="us-filtro" [class.us-filtro--ativo]="crachaOrientacao() === 'vertical'" (click)="crachaOrientacao.set('vertical')">Vertical</button>
+        <div class="ma-cracha__opcao">
+          <span class="ma-cracha__rotulo">Orientação</span>
+          <div class="ma-filtros" role="tablist">
+            <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="crachaOrientacao() === 'horizontal'" (click)="crachaOrientacao.set('horizontal')">Horizontal</button>
+            <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="crachaOrientacao() === 'vertical'" (click)="crachaOrientacao.set('vertical')">Vertical</button>
           </div>
         </div>
-        <div class="us-cracha__opcao">
-          <span class="us-cracha__rotulo">Furo</span>
-          <div class="us-filtros" role="tablist">
+        <div class="ma-cracha__opcao">
+          <span class="ma-cracha__rotulo">Furo</span>
+          <div class="ma-filtros" role="tablist">
             @for (op of furos; track op.v) {
-              <button type="button" role="tab" class="us-filtro" [class.us-filtro--ativo]="crachaFuro() === op.v" (click)="crachaFuro.set(op.v)">{{ op.t }}</button>
+              <button type="button" role="tab" class="ma-filtro" [class.ma-filtro--ativo]="crachaFuro() === op.v" (click)="crachaFuro.set(op.v)">{{ op.t }}</button>
             }
           </div>
         </div>
       </div>
       <div class="oq-modal__footer">
-        <button type="button" class="us-btn" [disabled]="gerandoPdf()" (click)="baixarPdfCracha()">
+        <button type="button" class="ma-btn" [disabled]="gerandoPdf()" (click)="baixarPdfCracha()">
           <oq-icon name="download" [size]="14" />
           {{ gerandoPdf() ? 'Gerando PDF…' : 'Baixar PDF' }}
         </button>
-        <button type="button" class="us-btn us-btn--cheio" (click)="imprimirCracha()">
+        <button type="button" class="ma-btn ma-btn--cheio" (click)="imprimirCracha()">
           <oq-icon name="impressora" [size]="14" />
           Imprimir
         </button>
@@ -350,8 +350,8 @@
         <span class="oq-form-hint">Tem certeza que deseja excluir <strong>{{ usuario.nome }}</strong>? Essa ação não pode ser desfeita. Se ele já fez conferências, será desativado em vez de excluído (o histórico é mantido).</span>
       </div>
       <div class="oq-modal__footer">
-        <button type="button" class="us-btn" (click)="cancelarExclusao()">Cancelar</button>
-        <button type="button" class="us-btn us-btn--perigo-cheio" [disabled]="removendoCarregando()" (click)="confirmarExclusao()">
+        <button type="button" class="ma-btn" (click)="cancelarExclusao()">Cancelar</button>
+        <button type="button" class="ma-btn ma-btn--perigo-cheio" [disabled]="removendoCarregando()" (click)="confirmarExclusao()">
           @if (removendoCarregando()) { <oq-spinner [size]="12" /> Excluindo… } @else { Excluir }
         </button>
       </div>
