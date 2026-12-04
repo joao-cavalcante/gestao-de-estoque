@@ -77,12 +77,6 @@
   background: var(--oq-surface);
 }
 
-.us-filtros--largo {
-  display: flex;
-
-  .us-filtro { flex: 1; }
-}
-
 .us-filtro {
   padding: 7px 12px;
   border: none;
@@ -111,7 +105,6 @@
   font-weight: 700;
 }
 
-.us-filtro--alerta:not(.us-filtro--ativo) .us-filtro__qtd { background: var(--oq-attention); color: #fff; }
 
 // Filtro de empresa: mesmo desenho do seletor de balança da Pesagem (rótulo | select).
 .us-empresa {
@@ -464,35 +457,6 @@
 
   input { flex: 1; min-width: 0; }
   .us-btn { height: 100%; min-height: 34px; }
-}
-
-.us-empresas-lista {
-  display: flex;
-  flex-direction: column;
-  max-height: 220px;
-  overflow-y: auto;
-  border: 1px solid var(--oq-border);
-  border-radius: var(--oq-radius-input);
-}
-
-.us-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--oq-border);
-  font-size: 13px;
-  color: var(--oq-text-primary);
-  cursor: pointer;
-
-  &:last-child { border-bottom: 0; }
-  &:hover { background: var(--oq-surface-2); }
-
-  b {
-    display: inline-block;
-    min-width: 2.5em;
-    font-variant-numeric: tabular-nums;
-  }
 }
 
 .us-texto {

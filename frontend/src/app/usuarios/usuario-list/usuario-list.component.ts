@@ -19,18 +19,16 @@ interface FormUsuario {
   turno: string;
   /** CODUSU do Sankhya — '' = sem vínculo. */
   codusuSankhya: string;
-  /** V80 — empresas que o usuário vê; vazio = todas. */
-  empresas: number[];
-  /** true = só as empresas marcadas; false = todas (grava empresas vazio). */
-  restringirEmpresas: boolean;
+  /** V80 — empresa (CODEMP) do usuário; obrigatória, menos para o administrador (vê todas). */
+  empresa: number | null;
 }
 
-type FiltroUsuario = 'todos' | 'OPERADOR' | 'ADMINISTRADOR' | 'outros' | 'semSankhya' | 'inativos';
+type FiltroUsuario = 'todos' | 'OPERADOR' | 'ADMINISTRADOR' | 'outros';
 
 const PERFIL_TEXTO: Record<string, string> = { OPERADOR: 'Operador', ADMINISTRADOR: 'Administrador', ESTACAO: 'Estação', TV: 'TV' };
 
 function formVazio(): FormUsuario {
-  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresas: [], restringirEmpresas: false };
+  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresa: null };
 }
 
 @Component({
@@ -67,8 +65,6 @@ export class UsuarioListComponent implements OnInit {
     { id: 'OPERADOR', rotulo: 'Operadores' },
     { id: 'ADMINISTRADOR', rotulo: 'Administradores' },
     { id: 'outros', rotulo: 'Estações e TV' },
-    { id: 'semSankhya', rotulo: 'Sem vínculo Sankhya', dica: 'Operadores ativos sem usuário Sankhya: a conferência não fica em nome deles' },
-    { id: 'inativos', rotulo: 'Inativos' },
   ];
 
   private passaFiltro(u: Usuario, f: FiltroUsuario): boolean {
@@ -77,8 +73,6 @@ export class UsuarioListComponent implements OnInit {
       case 'OPERADOR':
       case 'ADMINISTRADOR': return u.perfil === f;
       case 'outros': return u.perfil === 'ESTACAO' || u.perfil === 'TV';
-      case 'semSankhya': return u.ativo && u.perfil === 'OPERADOR' && !u.codusuSankhya;
-      case 'inativos': return !u.ativo;
     }
   }
 
@@ -159,13 +153,6 @@ export class UsuarioListComponent implements OnInit {
 
   // ─── Acesso por empresa (V80) ───
   readonly empresasSankhya = signal<Empresa[]>([]);
-
-  alternarEmpresa(codemp: number, marcada: boolean): void {
-    const atual = new Set(this.form.empresas);
-    if (marcada) atual.add(codemp);
-    else atual.delete(codemp);
-    this.form.empresas = [...atual].sort((a, b) => a - b);
-  }
 
   nomesEmpresas(u: Usuario): string {
     if (!u.empresas?.length) return '';
@@ -296,8 +283,7 @@ export class UsuarioListComponent implements OnInit {
       crachaoCodigo: usuario.crachaoCodigo ?? '',
       turno: usuario.turno ?? '',
       codusuSankhya: usuario.codusuSankhya != null ? String(usuario.codusuSankhya) : '',
-      empresas: [...(usuario.empresas ?? [])],
-      restringirEmpresas: !!usuario.empresas?.length,
+      empresa: usuario.empresas?.[0] ?? null,
     };
     this.modalErro.set(null);
     this.salvoOk.set(false);
@@ -311,14 +297,22 @@ export class UsuarioListComponent implements OnInit {
 
   /** Vazio = vê todas. "Só as marcadas" sem nenhuma marcada é barrado no salvar. */
   private empresasDoForm(): number[] {
-    return this.form.perfil !== 'ADMINISTRADOR' && this.form.restringirEmpresas ? this.form.empresas : [];
+    if (this.form.perfil === 'ADMINISTRADOR') return [];
+    // Sem a lista do Sankhya não dá para escolher: mantém o que o usuário já tinha.
+    if (!this.empresasSankhya().length) return this.usuarioAberto()?.empresas ?? [];
+    return this.form.empresa != null ? [this.form.empresa] : [];
+  }
+
+  /** Quantas empresas o usuário em edição tem hoje (cadastro antigo podia ter várias). */
+  empresasAntes(): number {
+    return this.usuarioAberto()?.empresas?.length ?? 0;
   }
 
   salvar(): void {
     this.modalErro.set(null);
     this.salvoOk.set(false);
-    if (this.form.perfil !== 'ADMINISTRADOR' && this.form.restringirEmpresas && this.form.empresas.length === 0) {
-      this.modalErro.set('Marque ao menos uma empresa ou escolha "Todas as empresas".');
+    if (this.form.perfil !== 'ADMINISTRADOR' && this.empresasSankhya().length && this.form.empresa == null) {
+      this.modalErro.set('Escolha a empresa do usuário.');
       return;
     }
     const id = this.editandoId();

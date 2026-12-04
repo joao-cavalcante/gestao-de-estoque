@@ -15,7 +15,6 @@
       <div class="us-filtros" role="tablist" aria-label="Filtro">
         @for (f of filtros; track f.id) {
           <button type="button" role="tab" class="us-filtro" [class.us-filtro--ativo]="filtro() === f.id"
-            [class.us-filtro--alerta]="f.id === 'semSankhya' && contagem()[f.id] > 0"
             [attr.aria-selected]="filtro() === f.id" (click)="filtro.set(f.id)" [title]="f.dica ?? ''">
             {{ f.rotulo }} <span class="us-filtro__qtd">{{ contagem()[f.id] }}</span>
           </button>
@@ -79,7 +78,7 @@
                 <th class="us-col-opc">Turno</th>
                 <th>Usuário Sankhya</th>
                 <th>Crachá</th>
-                <th class="us-col-opc">Empresas</th>
+                <th class="us-col-opc">Empresa</th>
                 <th>Situação</th>
               </tr>
             </thead>
@@ -110,7 +109,15 @@
                   <td>
                     @if (u.crachaoCodigo) { <span class="us-num">{{ u.crachaoCodigo }}</span> } @else { <span class="us-vazio">—</span> }
                   </td>
-                  <td class="us-col-opc us-empresas">{{ u.perfil === 'ADMINISTRADOR' || !u.empresas?.length ? 'Todas' : nomesEmpresas(u) }}</td>
+                  <td class="us-col-opc us-empresas">
+                    @if (u.perfil === 'ADMINISTRADOR') {
+                      Todas
+                    } @else if (!u.empresas?.length) {
+                      <span class="us-t--atencao" title="Usuário sem empresa: escolha uma no cadastro">Sem empresa</span>
+                    } @else {
+                      {{ nomesEmpresas(u) }}
+                    }
+                  </td>
                   <td>
                     <span class="us-situacao" [class.us-situacao--ok]="u.ativo">
                       <oq-icon [name]="u.ativo ? 'check' : 'circle'" [size]="13" />
@@ -171,40 +178,39 @@
 
             <section class="us-bloco">
               <h3 class="us-bloco__titulo">Operação</h3>
-              <div class="oq-form-field">
-                <span class="oq-form-field__label">Turno</span>
-                <select name="turno" [(ngModel)]="form.turno">
-                  <option value="">Sem turno fixo</option>
-                  <option value="MANHA">Manhã · 08:00–18:00</option>
-                  <option value="NOITE">Noite · 22:00–07:00</option>
-                </select>
-              </div>
-              <div class="oq-form-field">
-                <span class="oq-form-field__label">Empresas que o usuário vê</span>
-                @if (form.perfil === 'ADMINISTRADOR') {
-                  <span class="oq-form-hint">Administrador vê todas as empresas.</span>
-                } @else if (empresasSankhya().length === 0) {
-                  <span class="oq-form-hint">Não foi possível ler as empresas do Sankhya.</span>
-                } @else {
-                  <div class="us-filtros us-filtros--largo" role="radiogroup" aria-label="Empresas que o usuário vê">
-                    <button type="button" role="radio" class="us-filtro" [class.us-filtro--ativo]="!form.restringirEmpresas"
-                      [attr.aria-checked]="!form.restringirEmpresas" (click)="form.restringirEmpresas = false">Todas as empresas</button>
-                    <button type="button" role="radio" class="us-filtro" [class.us-filtro--ativo]="form.restringirEmpresas"
-                      [attr.aria-checked]="form.restringirEmpresas" (click)="form.restringirEmpresas = true">Só as marcadas</button>
-                  </div>
-                  @if (form.restringirEmpresas) {
-                    <div class="us-empresas-lista">
+              <!-- 04/12/2026: uma empresa por usuário, obrigatória; só o administrador vê todas. -->
+              <div class="us-duas">
+                <div class="oq-form-field">
+                  <span class="oq-form-field__label">Empresa</span>
+                  @if (form.perfil === 'ADMINISTRADOR') {
+                    <select name="empresaAdm" disabled><option>Todas (administrador)</option></select>
+                  } @else if (empresasSankhya().length === 0) {
+                    <span class="oq-form-hint">Não foi possível ler as empresas do Sankhya.</span>
+                  } @else {
+                    <select name="empresa" [(ngModel)]="form.empresa" required>
+                      <option [ngValue]="null" disabled>Escolha a empresa</option>
                       @for (e of empresasSankhya(); track e.codemp) {
-                        <label class="us-check">
-                          <input type="checkbox" [checked]="form.empresas.includes(e.codemp)" (change)="alternarEmpresa(e.codemp, $any($event.target).checked)" />
-                          <span><b>{{ e.codemp }}</b> {{ e.nome }}</span>
-                        </label>
+                        <option [ngValue]="e.codemp">{{ e.codemp }} · {{ e.nome }}</option>
                       }
-                    </div>
-                    <span class="oq-form-hint">Vê só as notas, cargas e estoque das empresas marcadas ({{ form.empresas.length }} de {{ empresasSankhya().length }}).</span>
+                    </select>
                   }
-                }
+                </div>
+                <div class="oq-form-field">
+                  <span class="oq-form-field__label">Turno</span>
+                  <select name="turno" [(ngModel)]="form.turno">
+                    <option value="">Sem turno fixo</option>
+                    <option value="MANHA">Manhã · 08:00–18:00</option>
+                    <option value="NOITE">Noite · 22:00–07:00</option>
+                  </select>
+                </div>
               </div>
+              @if (form.perfil !== 'ADMINISTRADOR' && empresasSankhya().length) {
+                @if (empresasAntes() > 1) {
+                  <span class="oq-form-hint">Hoje vê {{ empresasAntes() }} empresas; ao salvar, fica só com a escolhida.</span>
+                } @else {
+                  <span class="oq-form-hint">Vê só as notas, cargas e estoque desta empresa.</span>
+                }
+              }
             </section>
 
             <section class="us-bloco">
