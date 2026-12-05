@@ -86,6 +86,11 @@ object MensagemOperador {
                 "Alguém$quem está com esta nota ABERTA no Sankhya agora" to
                     "peça para fechar a tela da nota no Sankhya e tente de novo em 1 minuto"
             }
+            // Regra nativa VerificacoesFreteCIF (mge-modelcore): na confirmação, frete FOB (ou vazio) sem transportadora
+            // e com VLRFRETE <> 0 é recusado. Notas 97846…97861, 05/12/2026.
+            "frete fob exige" in baixo ->
+                "O pedido está com FRETE FOB e VALOR DE FRETE, mas SEM TRANSPORTADORA — o Sankhya não confirma a nota assim" to
+                    "peça ao comercial/faturamento para informar a transportadora no pedido (ou trocar o frete para CIF, ou zerar o valor do frete). Depois tente de novo"
             "campo fone" in baixo || "telefone" in baixo ->
                 "O TELEFONE do cliente está errado no cadastro" to
                     "peça ao cadastro para corrigir o telefone do cliente (DDD + número). Depois tente de novo"
