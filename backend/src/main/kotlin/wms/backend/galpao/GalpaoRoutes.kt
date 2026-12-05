@@ -296,7 +296,7 @@ internal suspend fun ApplicationCall.exigirGalpao(admin: Boolean = false): Claim
         return null
     }
     if (admin && !wms.backend.auth.ehGestor(claims.perfil)) {
-        respond(HttpStatusCode.Forbidden, mapOf("erro" to "requer perfil ADMINISTRADOR"))
+        respond(HttpStatusCode.Forbidden, mapOf("erro" to "requer perfil de gestão"))
         return null
     }
     // Acesso por empresa (V80): planta de outra empresa não existe para o usuário (toda rota /plantas/{id}/… passa aqui).

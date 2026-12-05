@@ -31,7 +31,7 @@ object UsuarioEmpresasTable : Table("app.usuario_empresas") {
 
 /**
  * Acesso por EMPRESA (V80, 25/11/2026 — transferência entre filiais na mesma Torre). REGRA ÚNICA:
- *   ADMINISTRADOR ou usuário sem empresa vinculada = vê todas (comportamento de antes);
+ *   ADMINISTRADOR, COORDENADOR_EMPRESA ou usuário sem empresa vinculada = vê todas;
  *   usuário com empresas vinculadas               = só notas/OCs/estoque dessas empresas.
  * Nota cuja empresa não se conhece (ainda não sincronizada) fica de fora para quem tem restrição.
  */
@@ -55,10 +55,15 @@ object EmpresasAcesso {
         return lidas
     }
 
-    /** null = sem restrição (administrador do sistema ou usuário sem empresa vinculada). DIRETORIA segue as empresas. */
+    /**
+     * null = sem restrição: administrador e coordenador da empresa (veem todas as unidades) ou usuário de operação sem
+     * empresa vinculada (cadastro antigo). Coordenador de unidade sem empresa não vê nada (vazio não vira "todas").
+     */
     fun permitidas(claims: ClaimsToken): Set<Int>? {
-        if (claims.perfil == wms.backend.auth.PERFIL_ADMIN) return null
-        return empresasDoUsuario(claims.tenantId, claims.userId).ifEmpty { null }
+        if (wms.backend.auth.veTodasUnidades(claims.perfil)) return null
+        val empresas = empresasDoUsuario(claims.tenantId, claims.userId)
+        if (claims.perfil == wms.backend.auth.PERFIL_COORD_UNIDADE) return empresas
+        return empresas.ifEmpty { null }
     }
 
     fun permite(permitidas: Set<Int>?, codemp: Int?): Boolean = permitidas == null || (codemp != null && codemp in permitidas)

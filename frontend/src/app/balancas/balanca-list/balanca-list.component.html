@@ -32,10 +32,12 @@
           aria-label="Buscar" [ngModel]="busca()" (ngModelChange)="busca.set($event)" />
       </label>
       <div class="ma-topo__acoes">
+        @if (podeConfigurar) {
         <button type="button" class="ma-btn ma-btn--cheio" (click)="visao.set('balancas'); abrirCriacao()">
           <oq-icon name="scale" [size]="14" />
           Nova balança
         </button>
+        }
       </div>
     </div>
   </header>
@@ -103,7 +105,7 @@
           <!-- Grade usuário × balança (aba Usuários) -->
           <p class="bl-explica">
             Marque os usuários de cada balança na conferência; cada usuário só aparece nas balanças das empresas dele. Balança sem ninguém marcado fica <b>livre para todos</b>.
-            Administrador do sistema e Diretoria usam todas.
+            Administrador e coordenadores usam todas.
           </p>
           @if (colunas().length === 0) {
             <p class="ma-msg">Nenhuma balança ativa.</p>
@@ -172,6 +174,8 @@
 
         <form class="ma-painel__form" #modalForm="ngForm" (ngSubmit)="salvar()">
           <div class="ma-painel__corpo">
+            <!-- Cadastro e conexão da balança = configuração: só o administrador (05/12/2026). Coordenador vê e vincula usuários. -->
+            <fieldset class="ma-fieldset" [disabled]="!podeConfigurar">
             <section class="ma-bloco">
               <h3 class="ma-bloco__titulo">Balança</h3>
               <div class="ma-duas">
@@ -288,6 +292,7 @@
                 }
             </section>
           }
+            </fieldset>
 
             @if (balancaAberta(); as b) {
               <section class="ma-bloco">
@@ -306,7 +311,7 @@
                     }
                   }
                 </div>
-                <span class="oq-form-hint">Cada marcação grava na hora. Administrador do sistema e Diretoria usam todas.</span>
+                <span class="oq-form-hint">Cada marcação grava na hora. Administrador e coordenadores usam todas.</span>
               </section>
 
               <section class="ma-bloco">
@@ -359,12 +364,14 @@
                 </details>
               </section>
 
+              @if (podeConfigurar) {
               <section class="ma-bloco">
                 <h3 class="ma-bloco__titulo">Excluir</h3>
                 <div class="ma-acoes-linha">
                   <button type="button" class="ma-btn ma-btn--perigo" (click)="pedirExclusao(b)">Excluir balança</button>
                 </div>
               </section>
+              }
             } @else {
               <p class="ma-texto">Salve a balança para escolher os usuários e testar a comunicação.</p>
             }
@@ -377,9 +384,11 @@
               <span class="ma-rodape__msg ma-rodape__msg--ok"><oq-icon name="check" [size]="14" /> Salvo.</span>
             }
             <button type="button" class="ma-btn" (click)="fecharModal()">{{ editandoId() ? 'Fechar' : 'Cancelar' }}</button>
+            @if (podeConfigurar) {
             <button type="submit" class="ma-btn ma-btn--cheio" [disabled]="modalForm.invalid || modalCarregando()">
               @if (modalCarregando()) { <oq-spinner [size]="12" /> Salvando… } @else { Salvar }
             </button>
+            }
           </footer>
         </form>
       </aside>

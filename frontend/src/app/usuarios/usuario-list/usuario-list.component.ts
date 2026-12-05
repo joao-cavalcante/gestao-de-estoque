@@ -9,7 +9,7 @@ import { CrachaLogoService } from '../../shared/cracha/cracha-logo.service';
 import { FuroCracha, OrientacaoCracha, dimensoes, nomeArquivoCracha } from '../../shared/cracha/cracha-layout';
 import { baixarPdfDeSvgs } from '../../shared/cracha/cracha-pdf';
 import { AuthService } from '../../auth/auth.service';
-import { ROTULO_PERFIL } from '../../auth/auth.model';
+import { ROTULO_PERFIL, nivelPerfil, veTodasUnidades } from '../../auth/auth.model';
 
 interface FormUsuario {
   nome: string;
@@ -21,11 +21,11 @@ interface FormUsuario {
   turno: string;
   /** CODUSU do Sankhya — '' = sem vínculo. */
   codusuSankhya: string;
-  /** V80 — empresa (CODEMP) do usuário; obrigatória, menos para o administrador (vê todas). */
+  /** V80 — empresa (CODEMP) do usuário; obrigatória, menos para administrador e coordenador da empresa (veem todas). */
   empresa: number | null;
 }
 
-type FiltroUsuario = 'todos' | 'OPERADOR' | 'DIRETORIA' | 'ADMINISTRADOR' | 'outros';
+type FiltroUsuario = 'todos' | 'OPERADOR' | 'COORDENADORES' | 'ADMINISTRADOR' | 'outros';
 
 
 function formVazio(): FormUsuario {
@@ -42,10 +42,20 @@ function formVazio(): FormUsuario {
 export class UsuarioListComponent implements OnInit {
   private readonly service = inject(UsuarioService);
   /**
-   * Só o administrador do sistema cria/edita administrador (a Diretoria, 04/12/2026, tem o resto das funções, presa
-   * às empresas dela — o backend confere de novo).
+   * Hierarquia (05/12/2026): cada perfil só cria/edita perfis abaixo do seu; o administrador, todos. O backend
+   * (GestaoUsuarios) confere de novo e já devolve só os usuários que quem chama pode gerir.
    */
-  readonly souAdminSistema = inject(AuthService).usuario()?.perfil === 'ADMINISTRADOR';
+  private readonly meuPerfil = inject(AuthService).usuario()?.perfil;
+  readonly souAdminSistema = this.meuPerfil === 'ADMINISTRADOR';
+  readonly perfisDisponiveis = [
+    { id: 'OPERADOR', rotulo: 'Operador' },
+    { id: 'COORDENADOR_UNIDADE', rotulo: 'Coordenador de unidade' },
+    { id: 'COORDENADOR_EMPRESA', rotulo: 'Coordenador da empresa' },
+    { id: 'ADMINISTRADOR', rotulo: 'Administrador do sistema' },
+    { id: 'ESTACAO', rotulo: 'Estação' },
+    { id: 'TV', rotulo: 'TV (painel de acompanhamento)' },
+  ].filter((p) => this.souAdminSistema || nivelPerfil(p.id) < nivelPerfil(this.meuPerfil));
+  readonly veTodasUnidades = veTodasUnidades;
 
   usuarios = signal<Usuario[]>([]);
   carregando = signal(true);
@@ -58,7 +68,7 @@ export class UsuarioListComponent implements OnInit {
 
   /** Usuário enxerga a empresa: administrador e "sem empresa marcada" veem todas. */
   veEmpresa(u: Usuario, codemp: number): boolean {
-    return u.perfil === 'ADMINISTRADOR' || !u.empresas?.length || u.empresas.includes(codemp);
+    return veTodasUnidades(u.perfil) || !u.empresas?.length || u.empresas.includes(codemp);
   }
 
   /** Base dos contadores e da lista: já recortada pela empresa escolhida. */
@@ -69,16 +79,16 @@ export class UsuarioListComponent implements OnInit {
   readonly filtros: { id: FiltroUsuario; rotulo: string; dica?: string }[] = [
     { id: 'todos', rotulo: 'Todos' },
     { id: 'OPERADOR', rotulo: 'Operadores' },
-    { id: 'DIRETORIA', rotulo: 'Diretoria' },
+    { id: 'COORDENADORES', rotulo: 'Coordenadores' },
     { id: 'ADMINISTRADOR', rotulo: 'Administradores' },
     { id: 'outros', rotulo: 'Estações e TV' },
-  ].filter((f) => f.id !== 'ADMINISTRADOR' || this.souAdminSistema) as { id: FiltroUsuario; rotulo: string; dica?: string }[];
+  ].filter((f) => (f.id !== 'ADMINISTRADOR' || this.souAdminSistema) && (f.id !== 'COORDENADORES' || nivelPerfil(this.meuPerfil) > 1)) as { id: FiltroUsuario; rotulo: string; dica?: string }[];
 
   private passaFiltro(u: Usuario, f: FiltroUsuario): boolean {
     switch (f) {
       case 'todos': return true;
       case 'OPERADOR':
-      case 'DIRETORIA':
+      case 'COORDENADORES': return u.perfil === 'COORDENADOR_EMPRESA' || u.perfil === 'COORDENADOR_UNIDADE';
       case 'ADMINISTRADOR': return u.perfil === f;
       case 'outros': return u.perfil === 'ESTACAO' || u.perfil === 'TV';
     }
@@ -91,7 +101,7 @@ export class UsuarioListComponent implements OnInit {
    */
   private readonly ordenados = computed(() => {
     const cmp = (x: string, y: string) => x.localeCompare(y, 'pt-BR', { sensitivity: 'base' });
-    const empresa = (u: Usuario) => (u.perfil === 'ADMINISTRADOR' ? -1 : (u.empresas?.[0] ?? Number.MAX_SAFE_INTEGER));
+    const empresa = (u: Usuario) => (veTodasUnidades(u.perfil) ? -1 : (u.empresas?.[0] ?? Number.MAX_SAFE_INTEGER));
     const turno = (u: Usuario) => (u.turno === 'MANHA' ? 0 : u.turno === 'NOITE' ? 1 : 2);
     return [...this.daEmpresa()].sort(
       (a, b) =>
@@ -289,6 +299,8 @@ export class UsuarioListComponent implements OnInit {
   abrirCriacao(): void {
     this.editandoId.set(null);
     this.form = formVazio();
+    // Coordenador de unidade só enxerga a unidade dele: já vem escolhida.
+    if (this.empresasSankhya().length === 1) this.form.empresa = this.empresasSankhya()[0].codemp;
     this.modalErro.set(null);
     this.salvoOk.set(false);
     this.painelAberto.set(true);
@@ -318,7 +330,7 @@ export class UsuarioListComponent implements OnInit {
 
   /** Vazio = vê todas. "Só as marcadas" sem nenhuma marcada é barrado no salvar. */
   private empresasDoForm(): number[] {
-    if (this.form.perfil === 'ADMINISTRADOR') return [];
+    if (veTodasUnidades(this.form.perfil)) return [];
     // Sem a lista do Sankhya não dá para escolher: mantém o que o usuário já tinha.
     if (!this.empresasSankhya().length) return this.usuarioAberto()?.empresas ?? [];
     return this.form.empresa != null ? [this.form.empresa] : [];
@@ -332,7 +344,7 @@ export class UsuarioListComponent implements OnInit {
   salvar(): void {
     this.modalErro.set(null);
     this.salvoOk.set(false);
-    if (this.form.perfil !== 'ADMINISTRADOR' && this.empresasSankhya().length && this.form.empresa == null) {
+    if (!veTodasUnidades(this.form.perfil) && this.empresasSankhya().length && this.form.empresa == null) {
       this.modalErro.set('Escolha a empresa do usuário.');
       return;
     }

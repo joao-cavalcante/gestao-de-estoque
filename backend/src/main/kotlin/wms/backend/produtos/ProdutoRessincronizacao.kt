@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.deleteWhere
-import wms.backend.auth.exigirAdmin
+import wms.backend.auth.exigirAdminSistema
 import wms.backend.tenancy.TenantRepository
 import wms.backend.tenancy.TenantTx
 import java.time.Instant
@@ -64,14 +64,14 @@ object ProdutoRessincronizacao {
 fun Route.produtoRessincronizacaoRoutes() {
     route("/api/produtos/ressincronizar") {
         post {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirAdminSistema() ?: return@post
             val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug
                 ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
             ProdutoRessincronizacao.disparar(slug, claims.tenantId)
             call.respond(HttpStatusCode.Accepted, ProdutoRessincronizacao.status(claims.tenantId))
         }
         get {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             call.respond(ProdutoRessincronizacao.status(claims.tenantId))
         }
     }

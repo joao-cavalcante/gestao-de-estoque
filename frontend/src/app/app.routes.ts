@@ -14,7 +14,7 @@ import { InventarioDetalheComponent } from './inventarios-desktop/inventario-det
 import { ConfigConferenciaComponent } from './config-conferencia/config-conferencia.component';
 import { LoginComponent } from './auth/login/login.component';
 import { authGuard } from './auth/auth.guard';
-import { adminGuard } from './auth/admin.guard';
+import { adminGuard, adminSistemaGuard } from './auth/admin.guard';
 import { tvGuard } from './auth/tv.guard';
 import { TvComponent } from './tv/tv.component';
 import { TvOcComponent } from './tv/tv-oc.component';
@@ -81,7 +81,7 @@ export const routes: Routes = [
   { path: 'inventario', component: InventarioComponent, canActivate: [authGuard] },
   { path: 'inventarios', component: InventariosDesktopComponent, canActivate: [authGuard] },
   { path: 'inventarios/:id', component: InventarioDetalheComponent, canActivate: [authGuard] },
-  { path: 'config-conferencia', component: ConfigConferenciaComponent, canActivate: [adminGuard] },
+  { path: 'config-conferencia', component: ConfigConferenciaComponent, canActivate: [adminSistemaGuard] },
   { path: 'liberacoes', component: LiberacaoCorteComponent, canActivate: [authGuard] },
   { path: 'liberacao-corte', redirectTo: 'liberacoes' },
   { path: 'pendencias-integracao', component: PendenciasIntegracaoComponent, canActivate: [authGuard] },

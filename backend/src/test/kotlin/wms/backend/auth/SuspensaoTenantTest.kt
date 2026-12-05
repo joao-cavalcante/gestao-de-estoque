@@ -46,7 +46,7 @@ class SuspensaoTenantTest {
         install(ContentNegotiation) { json() }
         routing {
             get("/api/operacao") { call.exigirAuth() ?: return@get; call.respond(mapOf("ok" to "sim")) }
-            get("/api/admin") { call.exigirAdmin() ?: return@get; call.respond(mapOf("ok" to "sim")) }
+            get("/api/admin") { call.exigirGestor() ?: return@get; call.respond(mapOf("ok" to "sim")) }
         }
         bloco()
     }

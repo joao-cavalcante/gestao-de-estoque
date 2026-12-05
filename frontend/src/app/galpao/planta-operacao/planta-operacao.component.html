@@ -151,7 +151,7 @@
       }
     </section>
     @if (!podeMovimentar()) {
-      <p class="go-sub">Consulta liberada. Movimentar na planta, por enquanto, só com o perfil Administrador ou Diretoria.</p>
+      <p class="go-sub">Consulta liberada. Movimentar na planta, por enquanto, só com perfil de gestão (administrador ou coordenador).</p>
     }
     @if (contagensPendentes()) {
       <p class="go-sub">{{ contagensPendentes() }} contagem(ns) aguardando aprovação do supervisor.</p>

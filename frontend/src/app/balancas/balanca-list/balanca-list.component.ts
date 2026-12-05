@@ -10,7 +10,8 @@ import { OqIconComponent } from '../../shared/icons/oq-icon.component';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
 import { UsuarioService } from '../../usuarios/usuario.service';
 import { Empresa, Usuario } from '../../usuarios/usuario.model';
-import { ROTULO_PERFIL, ehGestor } from '../../auth/auth.model';
+import { ROTULO_PERFIL, ehAdminSistema, ehGestor, veTodasUnidades } from '../../auth/auth.model';
+import { AuthService } from '../../auth/auth.service';
 
 const ROTULO_TIPO: Record<TipoComunicacao, string> = {
   SERIAL_RS232: 'Serial RS232',
@@ -60,6 +61,8 @@ function formVazio(): FormBalanca {
 })
 export class BalancaListComponent implements OnInit, OnDestroy {
   private readonly service = inject(BalancaService);
+  /** Cadastro/conexão da balança é configuração: só o administrador. Coordenadores vinculam usuários (05/12/2026). */
+  readonly podeConfigurar = ehAdminSistema(inject(AuthService).usuario()?.perfil);
   private readonly agente = inject(LocalScaleService);
   private subs: Subscription[] = [];
 
@@ -91,7 +94,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
 
   // ─── Quem usa cada balança (04/12/2026) ───────────────────────────────────
   // Regra do backend (PermissoesRecurso): balança sem ninguém vinculado = livre, todos usam; com vínculo = só eles.
-  // Administrador e Diretoria usam todas (não entram na grade). Cada clique grava na hora a lista da balança.
+  // Administrador e coordenadores usam todas (não entram na grade). Cada clique grava na hora a lista da balança.
   private readonly usuarioService = inject(UsuarioService);
   readonly rotuloPerfil: Partial<Record<string, string>> = ROTULO_PERFIL;
   readonly visao = signal<'balancas' | 'usuarios'>('balancas');
@@ -111,7 +114,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
 
   /** Usuário enxerga a empresa (administrador do sistema e quem não tem empresa veem todas). */
   private usuarioVeEmpresa(u: Usuario, codemp: number | null | undefined): boolean {
-    return codemp == null || u.perfil === 'ADMINISTRADOR' || !u.empresas?.length || u.empresas.includes(codemp);
+    return codemp == null || veTodasUnidades(u.perfil) || !u.empresas?.length || u.empresas.includes(codemp);
   }
   /** balancaId → ids vinculados (lista COMPLETA do backend, inclusive quem esta tela não mostra). */
   readonly vinculos = signal<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
@@ -350,6 +353,7 @@ export class BalancaListComponent implements OnInit, OnDestroy {
   });
 
   salvar(): void {
+    if (!this.podeConfigurar) return;
     this.modalErro.set(null);
     this.salvoOk.set(false);
     if (this.empresas().length && this.form.codemp == null) {

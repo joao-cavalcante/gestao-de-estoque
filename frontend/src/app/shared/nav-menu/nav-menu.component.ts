@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
-import { ehGestor } from '../../auth/auth.model';
+import { ehAdminSistema, ehGestor } from '../../auth/auth.model';
 import { OqIconComponent, OqIconName } from '../icons/oq-icon.component';
 import { NavMenuService } from './nav-menu.service';
 import { GalpaoService } from '../../galpao/galpao.service';
@@ -14,6 +14,8 @@ interface ItemMenu {
   icone: OqIconName;
   subItens?: ItemMenu[];
   somenteAdmin?: boolean;
+  /** Configuração técnica: só o administrador do sistema. */
+  somenteAdminSistema?: boolean;
   /** Só aparece com a Planta do Galpão habilitada pro tenant (módulo planta_galpao). */
   somenteGalpao?: boolean;
 }
@@ -93,13 +95,13 @@ const SECOES: SecaoMenu[] = [
       {
         label: 'Administração',
         icone: 'building',
-        // Só ADMINISTRADOR vê (as rotas também têm adminGuard e o backend exigirAdmin).
+        // Gestão: administrador e coordenadores (adminGuard / exigirGestor); Conferência é configuração, só administrador.
         somenteAdmin: true,
         subItens: [
           { rota: '/usuarios', label: 'Usuários', icone: 'user' },
           { rota: '/balancas', label: 'Balanças', icone: 'scale' },
           { rota: '/downloads', label: 'Downloads', icone: 'download' },
-          { rota: '/config-conferencia', label: 'Conferência', icone: 'badge' },
+          { rota: '/config-conferencia', label: 'Conferência', icone: 'badge', somenteAdminSistema: true },
           // Protótipo "Roteiros Operacionais" (/roteiros) fora do menu desde 17/11/2026 — a rota segue no ar.
         ],
       },
@@ -131,13 +133,16 @@ export class NavMenuComponent {
 
   readonly contexto = inject(SessaoContextoService);
 
-  /** Menu do usuário logado — TV e Administração só pra ADMINISTRADOR e DIRETORIA; seção sem item visível some. */
+  /** Menu do usuário logado — TV e Administração só pra gestão (administrador e coordenadores); seção sem item visível some. */
   get secoes(): SecaoMenu[] {
-    const admin = ehGestor(this.auth.usuario()?.perfil);
+    const perfil = this.auth.usuario()?.perfil;
+    const admin = ehGestor(perfil);
+    const adminSistema = ehAdminSistema(perfil);
     const galpao = this.galpaoDisponivel() === true;
+    const ve = (i: ItemMenu) => (admin || !i.somenteAdmin) && (adminSistema || !i.somenteAdminSistema) && (galpao || !i.somenteGalpao);
     return SECOES.map((s) => ({
       titulo: s.titulo,
-      itens: s.itens.filter((i) => (admin || !i.somenteAdmin) && (galpao || !i.somenteGalpao)),
+      itens: s.itens.filter(ve).map((i) => (i.subItens ? { ...i, subItens: i.subItens.filter(ve) } : i)),
     })).filter((s) => s.itens.length > 0);
   }
   readonly aberto = this.nav.aberto;

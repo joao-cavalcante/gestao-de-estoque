@@ -5,40 +5,29 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import wms.backend.auth.ClaimsToken
-import wms.backend.auth.PERFIL_ADMIN
-import wms.backend.auth.PERFIL_DIRETORIA
 import wms.backend.auth.ehGestor
-import wms.backend.auth.exigirAdmin
 import wms.backend.auth.exigirAuth
+import wms.backend.auth.exigirGestor
 import wms.backend.permissoes.EmpresasAcesso
 import java.util.UUID
 
 /*
- * Diretoria (04/12/2026) administra usuários como o administrador, com três travas para não sair do próprio acesso:
- * não vê/cria/edita ADMINISTRADOR (nem promove alguém a ele), só gere usuários das empresas dela (ou sem empresa) e
- * só atribui as empresas que ela vê. Perfil DIRETORIA sempre com empresa (vazio = todas, o que anularia a restrição).
+ * Gestão de usuários (05/12/2026): cada perfil só vê, cria e edita perfis abaixo do seu (nivelPerfil) — o
+ * administrador mexe em todos. Coordenador de unidade só gere usuários da unidade dele e só atribui ela.
+ * Empresa: coordenador de unidade exige uma; administrador e coordenador da empresa ficam sem (veem todas).
  */
 
 /** Empresas do usuário-alvo lidas na hora (o EmpresasAcesso tem cache de 30 s). */
 private fun empresasDe(tenantId: UUID, usuarioId: UUID): List<Int> =
     UsuariosRepository.listar(tenantId).firstOrNull { it.id == usuarioId.toString() }?.empresas.orEmpty()
 
-private fun podeGerir(claims: ClaimsToken, alvo: UsuarioDto): Boolean {
-    if (claims.perfil == PERFIL_ADMIN) return true
-    if (alvo.perfil == PERFIL_ADMIN) return false
-    val minhas = EmpresasAcesso.permitidas(claims) ?: return true
-    return alvo.empresas.isEmpty() || alvo.empresas.any { it in minhas }
-}
+private fun podeGerir(claims: ClaimsToken, alvo: UsuarioDto): Boolean =
+    GestaoUsuarios.podeGerir(claims.perfil, EmpresasAcesso.permitidas(claims), alvo.perfil, alvo.empresas)
 
-/** Mensagem de erro, ou null se quem chama pode deixar o usuário com este perfil e estas empresas. */
-private fun validarAtribuicao(claims: ClaimsToken, perfil: String, empresas: List<Int>): String? {
-    if (perfil == PERFIL_DIRETORIA && empresas.isEmpty()) return "o perfil Diretoria precisa de uma empresa"
-    if (claims.perfil == PERFIL_ADMIN) return null
-    if (perfil == PERFIL_ADMIN) return "só o administrador do sistema cria ou promove administrador"
-    val minhas = EmpresasAcesso.permitidas(claims) ?: return null
-    if (empresas.isEmpty() || empresas.any { it !in minhas }) return "escolha uma empresa que você tem acesso"
-    return null
-}
+private fun validarAtribuicao(claims: ClaimsToken, perfil: String, empresas: List<Int>): String? =
+    GestaoUsuarios.validarAtribuicao(claims.perfil, EmpresasAcesso.permitidas(claims), perfil, empresas)
+
+private fun empresasParaGravar(perfil: String, empresas: List<Int>) = GestaoUsuarios.empresasParaGravar(perfil, empresas)
 
 /** Alvo pelo id da rota, já com as empresas; responde 400/404/403 e devolve null quando não pode. */
 private suspend fun io.ktor.server.application.ApplicationCall.alvoGerivel(claims: ClaimsToken): UsuarioDto? {
@@ -57,13 +46,13 @@ fun Route.usuariosRoutes() {
     route("/api/usuarios") {
 
         get {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirGestor() ?: return@get
             call.respond(UsuariosRepository.listar(claims.tenantId).filter { podeGerir(claims, it) })
         }
 
         /** Empresas do Sankhya (TSIEMP) para o seletor "Empresas" do usuário (V80). */
         get("/empresas") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirGestor() ?: return@get
             val slug = wms.backend.tenancy.TenantRepository.buscarPorId(claims.tenantId)?.slug
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
             try {
@@ -80,24 +69,25 @@ fun Route.usuariosRoutes() {
         }
 
         post {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirGestor() ?: return@post
             val req = call.receive<CriarUsuarioRequest>()
             validarAtribuicao(claims, req.perfil, req.empresas)?.let {
                 return@post call.respond(HttpStatusCode.Forbidden, mapOf("erro" to it))
             }
             try {
                 val criado = UsuariosRepository.criar(claims.tenantId, req)
-                if (req.empresas.isNotEmpty()) {
-                    wms.backend.permissoes.EmpresasAcesso.definir(claims.tenantId, UUID.fromString(criado.id), req.empresas)
+                val empresas = empresasParaGravar(req.perfil, req.empresas)
+                if (empresas.isNotEmpty()) {
+                    wms.backend.permissoes.EmpresasAcesso.definir(claims.tenantId, UUID.fromString(criado.id), empresas)
                 }
-                call.respond(HttpStatusCode.Created, criado.copy(empresas = req.empresas.distinct().sorted()))
+                call.respond(HttpStatusCode.Created, criado.copy(empresas = empresas.distinct().sorted()))
             } catch (e: EmailJaExisteException) {
                 call.respond(HttpStatusCode.Conflict, mapOf("erro" to e.message))
             }
         }
 
         patch("/{id}") {
-            val claims = call.exigirAdmin() ?: return@patch
+            val claims = call.exigirGestor() ?: return@patch
             val alvo = call.alvoGerivel(claims) ?: return@patch
             val userId = UUID.fromString(alvo.id)
 
@@ -112,12 +102,15 @@ fun Route.usuariosRoutes() {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to "usuário não encontrado"))
                 return@patch
             }
-            req.empresas?.let { wms.backend.permissoes.EmpresasAcesso.definir(claims.tenantId, userId, it) }
+            if (req.empresas != null || req.perfil != null) {
+                val perfil = req.perfil ?: alvo.perfil
+                wms.backend.permissoes.EmpresasAcesso.definir(claims.tenantId, userId, empresasParaGravar(perfil, req.empresas ?: alvo.empresas))
+            }
             call.respond(mapOf("ok" to true))
         }
 
         delete("/{id}") {
-            val claims = call.exigirAdmin() ?: return@delete
+            val claims = call.exigirGestor() ?: return@delete
             val userId = UUID.fromString((call.alvoGerivel(claims) ?: return@delete).id)
 
             when (UsuariosRepository.remover(claims.tenantId, userId)) {
@@ -140,7 +133,7 @@ fun Route.usuariosRoutes() {
          * grava o CODUSU no vínculo (codigo_erp). Nome que já existe no Sankhya = só vincula.
          */
         post("/{id}/criar-no-sankhya") {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirGestor() ?: return@post
             val usuario = call.alvoGerivel(claims) ?: return@post
             val userId = UUID.fromString(usuario.id)
             val tenant = wms.backend.tenancy.TenantRepository.buscarPorId(claims.tenantId)
@@ -165,7 +158,7 @@ fun Route.usuariosRoutes() {
         }
 
         post("/{id}/crachao") {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirGestor() ?: return@post
             val userId = UUID.fromString((call.alvoGerivel(claims) ?: return@post).id)
 
             val req = call.receive<DefinirCrachaRequest>()
