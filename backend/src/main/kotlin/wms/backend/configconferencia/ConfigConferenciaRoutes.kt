@@ -4,7 +4,7 @@ import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import wms.backend.auth.exigirAdmin
+import wms.backend.auth.exigirAdminSistema
 import wms.backend.auth.exigirAuth
 import wms.backend.tenancy.ParametrosAjustePesoCompra
 import wms.backend.tenancy.TenantRepository
@@ -14,12 +14,12 @@ fun Route.configConferenciaRoutes() {
     route("/api/config-conferencia") {
 
         get {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             call.respond(ConfigConferenciaRepository.listar(claims.tenantId))
         }
 
         get("/{nucco}") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
 
@@ -32,7 +32,7 @@ fun Route.configConferenciaRoutes() {
         }
 
         patch("/{nucco}") {
-            val claims = call.exigirAdmin() ?: return@patch
+            val claims = call.exigirAdminSistema() ?: return@patch
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@patch call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
             val body = call.receive<AtualizarConfigConferenciaRequest>()
@@ -47,14 +47,14 @@ fun Route.configConferenciaRoutes() {
 
         /** V50 — tolerância de peso do WMS pra este NUCCO (sem linha = padrão: acima sem limite, abaixo 5%). */
         get("/{nucco}/tolerancia-peso") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
             call.respond(ConferenciaToleranciaRepository.buscar(claims.tenantId, nucco))
         }
 
         put("/{nucco}/tolerancia-peso") {
-            val claims = call.exigirAdmin() ?: return@put
+            val claims = call.exigirAdminSistema() ?: return@put
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
             val body = call.receive<ToleranciaPesoDto>()
@@ -68,14 +68,14 @@ fun Route.configConferenciaRoutes() {
 
         /** V70 — opções da Torre pra este NUCCO (ex.: pedir quantidade na unidade do pedido na pesagem). */
         get("/{nucco}/opcoes") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
             call.respond(ConferenciaOpcoesRepository.buscar(claims.tenantId, nucco))
         }
 
         put("/{nucco}/opcoes") {
-            val claims = call.exigirAdmin() ?: return@put
+            val claims = call.exigirAdminSistema() ?: return@put
             val nucco = call.parameters["nucco"]?.toIntOrNull()
                 ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "'nucco' precisa ser um número"))
             ConferenciaOpcoesRepository.salvar(claims.tenantId, nucco, call.receive<OpcoesConferenciaDto>())
@@ -88,12 +88,12 @@ fun Route.configConferenciaRoutes() {
          * tenant (usuário, 10/11/2026: "trazer nossas novas configurações para a aba corte/divergência").
          */
         get("/ajuste-peso-compra") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             call.respond(TenantRepository.parametros(claims.tenantId).ajustePesoCompra)
         }
 
         put("/ajuste-peso-compra") {
-            val claims = call.exigirAdmin() ?: return@put
+            val claims = call.exigirAdminSistema() ?: return@put
             val novo = try {
                 call.receive<ParametrosAjustePesoCompra>()
             } catch (e: Exception) {
@@ -110,7 +110,7 @@ fun Route.configConferenciaRoutes() {
         }
 
         post("/sincronizar") {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirAdminSistema() ?: return@post
             val tenant = TenantRepository.buscarPorId(claims.tenantId)
             if (tenant == null) {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to "Tenant não encontrado"))

@@ -517,3 +517,12 @@
   .ma-aviso { margin: 12px 12px 0; }
   .ma-col-opc { display: none; }
 }
+
+// Grupo de campos que pode ficar só leitura (ex.: configuração da balança para coordenador).
+.ma-fieldset {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

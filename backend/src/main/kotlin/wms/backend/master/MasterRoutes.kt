@@ -355,7 +355,7 @@ fun Route.masterRoutes(login: LoginMaster = LoginMaster.padrao()) {
 
 /** ADMIN_TENANT / TV / USUARIO_OPERACIONAL a partir do perfil do usuário do tenant (os perfis não mudam de nome). */
 fun nivelDoPerfil(perfil: String): String = when (perfil) {
-    "ADMINISTRADOR", wms.backend.auth.PERFIL_DIRETORIA -> "ADMIN_TENANT"
+    "ADMINISTRADOR", wms.backend.auth.PERFIL_COORD_EMPRESA, wms.backend.auth.PERFIL_COORD_UNIDADE -> "ADMIN_TENANT"
     wms.backend.auth.PERFIL_TV -> "TV"
     else -> "USUARIO_OPERACIONAL"
 }

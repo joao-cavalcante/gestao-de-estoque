@@ -4,7 +4,7 @@ import io.ktor.http.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import wms.backend.auth.exigirAdmin
+import wms.backend.auth.exigirAdminSistema
 import wms.backend.auth.exigirAuth
 import wms.backend.balancas.UsuariosAutorizadosDto
 import wms.backend.permissoes.PermissoesRecurso
@@ -14,13 +14,13 @@ fun Route.tipoOperacaoRoutes() {
     route("/api/tipos-operacao") {
 
         get {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             call.respond(TipoOperacaoRepository.listar(claims.tenantId))
         }
 
         /** Liga/desliga a conferência por etapa pras notas deste TOP (ex.: entrada/compra não usa). */
         put("/{codtop}/config") {
-            val claims = call.exigirAdmin() ?: return@put
+            val claims = call.exigirAdminSistema() ?: return@put
             val codtop = call.parameters["codtop"]?.toIntOrNull()
                 ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "codtop precisa ser um número"))
             val body = call.receive<TipoOperacaoConfigRequest>()
@@ -30,14 +30,14 @@ fun Route.tipoOperacaoRoutes() {
 
         /** Usuários autorizados da TOP (admin). Lista vazia = sem restrição (PermissoesRecurso). */
         get("/{codtop}/usuarios") {
-            val claims = call.exigirAdmin() ?: return@get
+            val claims = call.exigirAdminSistema() ?: return@get
             val codtop = call.parameters["codtop"]?.toIntOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "codtop precisa ser um número"))
             call.respond(UsuariosAutorizadosDto(PermissoesRecurso.usuariosDaTop(claims.tenantId, codtop)))
         }
 
         put("/{codtop}/usuarios") {
-            val claims = call.exigirAdmin() ?: return@put
+            val claims = call.exigirAdminSistema() ?: return@put
             val codtop = call.parameters["codtop"]?.toIntOrNull()
                 ?: return@put call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "codtop precisa ser um número"))
             val req = call.receive<UsuariosAutorizadosDto>()
@@ -47,7 +47,7 @@ fun Route.tipoOperacaoRoutes() {
         }
 
         post("/sincronizar") {
-            val claims = call.exigirAdmin() ?: return@post
+            val claims = call.exigirAdminSistema() ?: return@post
             val tenant = wms.backend.tenancy.TenantRepository.buscarPorId(claims.tenantId)
                 ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("erro" to "Tenant não encontrado"))
             try {

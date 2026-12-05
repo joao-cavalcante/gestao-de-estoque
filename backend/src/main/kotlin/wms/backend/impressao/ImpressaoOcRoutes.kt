@@ -25,7 +25,7 @@ import java.util.UUID
 data class ResultadoImpressaoRequest(val ok: Boolean, val mensagem: String? = null)
 
 /** Contas que o agente local pode usar pra buscar impressões (conta de estação ou administrador). */
-private val PERFIS_AGENTE = setOf("ESTACAO", "ADMINISTRADOR", "DIRETORIA")
+private val PERFIS_AGENTE = setOf("ESTACAO", "ADMINISTRADOR", "COORDENADOR_EMPRESA", "COORDENADOR_UNIDADE")
 
 fun Route.impressaoOcRoutes() {
     /** Agente local (o mesmo da balança) — busca o próximo PDF, baixa e devolve o resultado. */

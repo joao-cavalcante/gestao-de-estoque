@@ -2,7 +2,7 @@ import { Component, EventEmitter, Input, OnChanges, Output, computed, signal } f
 import { FormsModule } from '@angular/forms';
 import { OqIconComponent } from '../icons/oq-icon.component';
 import { Usuario } from '../../usuarios/usuario.model';
-import { ROTULO_PERFIL } from '../../auth/auth.model';
+import { ROTULO_PERFIL, ehGestor } from '../../auth/auth.model';
 
 /**
  * Pop-up "Usuários autorizados" de um recurso da conferência (TOP ou Balança) — mesma estrutura nas
@@ -27,6 +27,7 @@ export class OqUsuariosAutorizadosComponent implements OnChanges {
   @Output() fechar = new EventEmitter<void>();
 
   readonly rotuloPerfil = ROTULO_PERFIL;
+  readonly ehGestor = ehGestor;
   readonly busca = signal('');
   readonly selecionados = signal<Set<string>>(new Set());
   private readonly todos = signal<Usuario[]>([]);

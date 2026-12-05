@@ -14,7 +14,7 @@ import { ConfigConferenciaComponent } from './config-conferencia/config-conferen
 import { TiposOperacaoComponent } from './tipos-operacao/tipos-operacao.component';
 import { LoginComponent } from './auth/login/login.component';
 import { authGuard } from './auth/auth.guard';
-import { adminGuard } from './auth/admin.guard';
+import { adminGuard, adminSistemaGuard } from './auth/admin.guard';
 import { tvGuard } from './auth/tv.guard';
 import { TvComponent } from './tv/tv.component';
 import { TvOcComponent } from './tv/tv-oc.component';
@@ -49,7 +49,7 @@ export const routes: Routes = [
   { path: 'inventario', component: InventarioComponent, canActivate: [authGuard] },
   { path: 'inventarios', component: InventariosDesktopComponent, canActivate: [authGuard] },
   { path: 'inventarios/:id', component: InventarioDetalheComponent, canActivate: [authGuard] },
-  { path: 'config-conferencia', component: ConfigConferenciaComponent, canActivate: [adminGuard] },
+  { path: 'config-conferencia', component: ConfigConferenciaComponent, canActivate: [adminSistemaGuard] },
   { path: 'liberacao-corte', component: LiberacaoCorteComponent, canActivate: [authGuard] },
   { path: 'pendencias-integracao', component: PendenciasIntegracaoComponent, canActivate: [authGuard] },
   { path: 'impressao-etiquetas', component: ImpressaoEtiquetasComponent, canActivate: [authGuard] },
@@ -66,7 +66,7 @@ export const routes: Routes = [
   { path: 'etiquetas', component: EtiquetasComponent, canActivate: [authGuard] },
   { path: 'etiquetas/:sessaoId', component: EtiquetasComponent, canActivate: [authGuard] },
   { path: 'etiquetas-peso/:sessaoId', component: EtiquetaPesoComponent, canActivate: [authGuard] },
-  { path: 'tipos-operacao', component: TiposOperacaoComponent, canActivate: [adminGuard] },
+  { path: 'tipos-operacao', component: TiposOperacaoComponent, canActivate: [adminSistemaGuard] },
   { path: 'usuarios', component: UsuarioListComponent, canActivate: [adminGuard] },
   { path: 'crachas', component: CrachasImpressaoComponent, canActivate: [adminGuard] },
   { path: 'balancas', component: BalancaListComponent, canActivate: [adminGuard] },

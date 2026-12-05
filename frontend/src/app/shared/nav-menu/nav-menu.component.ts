@@ -2,7 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../auth/auth.service';
-import { ehGestor } from '../../auth/auth.model';
+import { ehAdminSistema, ehGestor } from '../../auth/auth.model';
 import { OqIconComponent, OqIconName } from '../icons/oq-icon.component';
 import { NavMenuService } from './nav-menu.service';
 
@@ -12,6 +12,8 @@ interface ItemMenu {
   icone: OqIconName;
   subItens?: ItemMenu[];
   somenteAdmin?: boolean;
+  /** Configuração técnica: só o administrador do sistema. */
+  somenteAdminSistema?: boolean;
 }
 
 /**
@@ -64,14 +66,14 @@ const ITENS: ItemMenu[] = [
   {
     label: 'Administração',
     icone: 'building',
-    // Só ADMINISTRADOR vê (as rotas também têm adminGuard e o backend exigirAdmin).
+    // Gestão: administrador e coordenadores (adminGuard / exigirGestor); configuração só administrador.
     somenteAdmin: true,
     subItens: [
       { rota: '/usuarios', label: 'Usuários', icone: 'user' },
       { rota: '/balancas', label: 'Balanças', icone: 'scale' },
       { rota: '/downloads', label: 'Downloads', icone: 'download' },
-      { rota: '/config-conferencia', label: 'Configuração de Conferência', icone: 'badge' },
-      { rota: '/tipos-operacao', label: 'Tipos de Operação', icone: 'badge' },
+      { rota: '/config-conferencia', label: 'Configuração de Conferência', icone: 'badge', somenteAdminSistema: true },
+      { rota: '/tipos-operacao', label: 'Tipos de Operação', icone: 'badge', somenteAdminSistema: true },
     ],
   },
 ];
@@ -95,10 +97,13 @@ export class NavMenuComponent {
   private readonly router = inject(Router);
   private readonly nav = inject(NavMenuService);
 
-  /** Menu do usuário logado — grupo Administração só pra ADMINISTRADOR e DIRETORIA. */
+  /** Menu do usuário logado — grupo Administração só pra gestão (administrador e coordenadores). */
   get itens(): ItemMenu[] {
-    const admin = ehGestor(this.auth.usuario()?.perfil);
-    return ITENS.filter((i) => admin || !i.somenteAdmin);
+    const perfil = this.auth.usuario()?.perfil;
+    const admin = ehGestor(perfil);
+    const adminSistema = ehAdminSistema(perfil);
+    const ve = (i: ItemMenu) => (admin || !i.somenteAdmin) && (adminSistema || !i.somenteAdminSistema);
+    return ITENS.filter(ve).map((i) => (i.subItens ? { ...i, subItens: i.subItens.filter(ve) } : i));
   }
   readonly aberto = this.nav.aberto;
   escondido = false;

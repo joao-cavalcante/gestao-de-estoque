@@ -110,7 +110,7 @@
                     @if (u.crachaoCodigo) { <span class="ma-num">{{ u.crachaoCodigo }}</span> } @else { <span class="ma-vazio">—</span> }
                   </td>
                   <td class="ma-col-opc ma-empresas">
-                    @if (u.perfil === 'ADMINISTRADOR') {
+                    @if (veTodasUnidades(u.perfil)) {
                       Todas
                     } @else if (!u.empresas?.length) {
                       <span class="ma-t--atencao" title="Usuário sem empresa: escolha uma no cadastro">Sem empresa</span>
@@ -163,13 +163,9 @@
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Perfil</span>
                   <select name="perfil" [(ngModel)]="form.perfil">
-                    <option value="OPERADOR">Operador</option>
-                    <option value="DIRETORIA">Diretoria</option>
-                    @if (souAdminSistema) {
-                      <option value="ADMINISTRADOR">Administrador do sistema</option>
+                    @for (p of perfisDisponiveis; track p.id) {
+                      <option [value]="p.id">{{ p.rotulo }}</option>
                     }
-                    <option value="ESTACAO">Estação</option>
-                    <option value="TV">TV (painel de acompanhamento)</option>
                   </select>
                 </div>
                 <div class="oq-form-field">
@@ -181,12 +177,12 @@
 
             <section class="ma-bloco">
               <h3 class="ma-bloco__titulo">Operação</h3>
-              <!-- 04/12/2026: uma empresa por usuário, obrigatória; só o administrador vê todas. -->
+              <!-- Uma empresa por usuário, obrigatória; administrador e coordenador da empresa veem todas (05/12/2026). -->
               <div class="ma-duas">
                 <div class="oq-form-field">
                   <span class="oq-form-field__label">Empresa</span>
-                  @if (form.perfil === 'ADMINISTRADOR') {
-                    <select name="empresaAdm" disabled><option>Todas (administrador do sistema)</option></select>
+                  @if (veTodasUnidades(form.perfil)) {
+                    <select name="empresaAdm" disabled><option>Todas as unidades</option></select>
                   } @else if (empresasSankhya().length === 0) {
                     <span class="oq-form-hint">Não foi possível ler as empresas do Sankhya.</span>
                   } @else {
@@ -207,7 +203,7 @@
                   </select>
                 </div>
               </div>
-              @if (form.perfil !== 'ADMINISTRADOR' && empresasSankhya().length) {
+              @if (!veTodasUnidades(form.perfil) && empresasSankhya().length) {
                 @if (empresasAntes() > 1) {
                   <span class="oq-form-hint">Hoje vê {{ empresasAntes() }} empresas; ao salvar, fica só com a escolhida.</span>
                 } @else {
