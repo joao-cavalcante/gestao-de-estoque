@@ -25,6 +25,12 @@ class MensagemOperadorTest {
     )
 
     @Test
+    fun `frete FOB sem transportadora na confirmacao`() = assertMensagem(
+        traduz("nota 97861 gerada mas não confirmada (Sankhya CACSP.confirmarNota falhou para tenant 'negri': Frete FOB exige que a transportadora seja informada.) — confirme na Central de Notas"),
+        "nota 97861", "FRETE FOB", "SEM TRANSPORTADORA", "informar a transportadora",
+    )
+
+    @Test
     fun `tipo de negociacao inativo`() = assertMensagem(
         traduz("Sankhya SelecaoDocumentoSP.faturar falhou para tenant 'negri': ORA-20101: Verifique se o TIPO DE NEGOCIAÇÂO 9 está ativo ou se sua data de alteração é menor ou igual a data de lançamento da nota de Nro Único:81455."),
         "tipo de negociação 9", "INATIVA",

@@ -150,6 +150,8 @@ object FechamentoOcService {
         val ordemCarga: Long? = null,
         /** Itens no pedido (TGFITE). 0 = zerado por corte total (nada separado) — não tem nota a gerar. */
         val itens: Int = 1,
+        /** FOB (ou vazio) + sem transportadora + VLRFRETE <> 0: o Sankhya recusa a confirmação (VerificacoesFreteCIF). */
+        val vlrFreteFobSemTransp: java.math.BigDecimal? = null,
     )
 
     private suspend fun pedidosDaOc(tenantSlug: String, oc: Long): List<PedidoOc> = pedidosVenda(tenantSlug, "C.ORDEMCARGA = $oc")
@@ -162,7 +164,9 @@ object FechamentoOcService {
                 "(SELECT COUNT(*) FROM TGFITE I WHERE I.NUNOTA = C.NUNOTA) AS QTD_ITENS, " +
                 "CASE WHEN EXISTS (SELECT 1 FROM TGFPAR PAR WHERE PAR.CODPARC = C.CODPARC AND PAR.CODTIPPARC = $CODTIPPARC_NFCE) THEN 'S' ELSE 'N' END AS NFCE, " +
                 "(SELECT F.STATUS FROM TGFCON2 F WHERE F.NUCONF = C.NUCONFATUAL) AS STATUS_CONF, " +
-                "(SELECT COUNT(*) FROM TSILIB L WHERE L.NUCHAVE = C.NUCONFATUAL AND L.TABELA = 'TGFCOI2' AND L.EVENTO = 64 AND L.DHLIB IS NULL) AS LIB_PEND " +
+                "(SELECT COUNT(*) FROM TSILIB L WHERE L.NUCHAVE = C.NUCONFATUAL AND L.TABELA = 'TGFCOI2' AND L.EVENTO = 64 AND L.DHLIB IS NULL) AS LIB_PEND, " +
+                "CASE WHEN (C.CIF_FOB IS NULL OR C.CIF_FOB = 'F') AND NVL(C.CODPARCTRANSP, 0) = 0 AND NVL(C.VLRFRETE, 0) <> 0 " +
+                "THEN C.VLRFRETE END AS FRETE_FOB_SEM_TRANSP " +
                 "FROM TGFCAB C JOIN TGFPAR P ON P.CODPARC = C.CODPARC WHERE $filtro AND C.TIPMOV = 'P'",
         )
         if (cab.isEmpty()) return emptyList()
@@ -192,6 +196,7 @@ object FechamentoOcService {
                 numerosNotas = n.sortedBy { it.nunota }.map { it.rotulo }.distinct(),
                 ordemCarga = r["ORDEMCARGA"]?.toBigDecimalOrNull()?.toLong()?.takeIf { it > 0 },
                 itens = r["QTD_ITENS"]?.toBigDecimalOrNull()?.toInt() ?: 1,
+                vlrFreteFobSemTransp = r["FRETE_FOB_SEM_TRANSP"]?.toBigDecimalOrNull()?.takeIf { it.signum() != 0 },
             )
         }.sortedBy { it.cliente ?: "" }
     }
@@ -255,6 +260,13 @@ object FechamentoOcService {
                 p.statusConf == "C" || p.liberacoesPendentes > 0 -> base.copy(situacao = "bloqueado", motivo = "corte aguardando liberação")
                 p.statusConf !in STATUS_CONF_FINALIZADA && p.notas.isEmpty() ->
                     base.copy(situacao = "bloqueado", motivo = if (p.statusConf == null) "não conferido" else "conferência não finalizada (${p.statusConf})")
+                // Antes de faturar: a confirmação seria recusada pelo Sankhya (VerificacoesFreteCIF) — avisa já na prévia
+                // em vez de gerar a nota e deixá-la parada (notas 97846…97861, 05/12/2026).
+                p.vlrFreteFobSemTransp != null && p.notas.isEmpty() -> base.copy(
+                    situacao = "bloqueado",
+                    motivo = "frete FOB de R$ ${"%.2f".format(java.util.Locale("pt", "BR"), p.vlrFreteFobSemTransp)} sem transportadora — " +
+                        "informe a transportadora no pedido (ou troque para CIF, ou zere o frete)",
+                )
                 c != null && c.carregados < c.total -> base.copy(situacao = "bloqueado", motivo = "falta carregar ${c.total - c.carregados} item(ns)")
                 else -> {
                     val top = p.codTipOper?.let { escolherTop(destinosPorTop[it].orEmpty(), p.nfce) }
