@@ -16,6 +16,8 @@ data class UsuarioDto(
     val codusuSankhya: Int? = null,
     /** V80 — empresas (CODEMP) que o usuário vê; vazio = todas. */
     val empresas: List<Int> = emptyList(),
+    /** V91 — login por e-mail cai na troca obrigatória de senha. */
+    val deveRedefinirSenha: Boolean = false,
 )
 
 @Serializable
@@ -41,6 +43,8 @@ data class AtualizarUsuarioRequest(
     val codusuSankhya: Int? = null,
     /** null = não mexe; lista (inclusive vazia = todas) substitui as empresas do usuário. */
     val empresas: List<Int>? = null,
+    /** V91 — null = não mexe. */
+    val deveRedefinirSenha: Boolean? = null,
 )
 
 @Serializable

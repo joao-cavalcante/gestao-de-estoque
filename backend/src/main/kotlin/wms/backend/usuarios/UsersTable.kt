@@ -22,6 +22,8 @@ object UsersTable : Table("app.users") {
     val crachaoCodigo = text("crachao_codigo").nullable()
     /** MANHA | NOITE — exibido no header global ("Unidade / Turno"), ver V47. */
     val turno = text("turno").nullable()
+    /** V91 — obriga trocar a senha no próximo login por e-mail; a troca da própria senha desliga. */
+    val deveRedefinirSenha = bool("deve_redefinir_senha").default(false)
 
     override val primaryKey = PrimaryKey(id)
 }

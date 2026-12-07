@@ -1,134 +1,323 @@
+/* Login (sempre tema claro): foto do estoque à esquerda ocupando a tela, painel do formulário à direita (altura total). Mesmo vocabulário
+   visual das telas da Torre: raio quase zero, bordas finas, rótulo de campo em caixa alta mono, campo de bipagem com
+   borda forte como na conferência, foco com outline (sem brilho). Abaixo de 960px só o painel. */
 .oq-login-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: 1fr 380px;
   min-height: 100vh;
   background: var(--oq-bg-page);
 }
 
-.oq-login-card {
+.oq-login-foto {
+  background: url('/assets/login/estoque-corredor.webp') center 40% / cover no-repeat;
+  background-color: #1d1a24;
+}
+
+/* ---------- painel ---------- */
+.oq-login-painel {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  width: 340px;
-  padding: 32px;
+  min-height: 100vh;
   background: var(--oq-surface);
+  border-left: 1px solid var(--oq-border);
+}
+
+.oq-login-conteudo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px 28px;
+}
+
+.oq-login-titulo {
+  margin: 0 0 20px;
+  font-family: var(--oq-font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--oq-text-primary);
+}
+
+/* Abas no padrão de pílulas da Torre (container cinza, ativa em superfície). */
+.oq-login-abas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-bottom: 24px;
+  padding: 3px;
+  background: var(--oq-bg-page);
   border: 1px solid var(--oq-border);
   border-radius: var(--oq-radius-block);
 }
 
-.oq-login-brand {
+.oq-login-aba {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.oq-login-logo {
-  display: grid;
-  place-items: center;
-  height: 32px;
-  width: 32px;
-  border-radius: var(--oq-radius-input);
-  background: var(--oq-brand);
-  color: var(--oq-brand-ink);
-  font-family: var(--oq-font-display);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.oq-login-title {
-  font-family: var(--oq-font-display);
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--oq-text-primary);
-}
-
-.oq-login-abas {
-  display: flex;
-  gap: 4px;
-  padding: 3px;
-  background: var(--oq-bg-page);
-  border-radius: var(--oq-radius-input);
-}
-
-.oq-login-aba {
-  flex: 1;
-  border: none;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  border: 1px solid transparent;
   border-radius: var(--oq-radius-input);
   background: transparent;
-  padding: 8px;
-  font-family: var(--oq-font-display);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--oq-text-secondary);
   cursor: pointer;
 
+  &:hover:not(.oq-login-aba--ativa) {
+    color: var(--oq-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: 1px;
+  }
+
   &--ativa {
     background: var(--oq-surface);
-    color: var(--oq-text-primary);
+    border-color: var(--oq-border);
+    color: var(--oq-brand-text);
+    font-weight: 600;
   }
 }
 
+/* ---------- formulário ---------- */
 .oq-login-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.oq-login-field {
+.oq-login-campo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 
   input {
+    height: 42px;
     border: 1px solid var(--oq-border);
     border-radius: var(--oq-radius-input);
     background: var(--oq-surface);
-    padding: 8px 10px;
-    font-family: var(--oq-font-mono);
-    font-size: 13px;
+    padding: 0 12px;
+    font-family: var(--oq-font-body);
+    font-size: 14px;
     color: var(--oq-text-primary);
+
+    &:hover {
+      border-color: var(--oq-border-strong);
+    }
 
     &:focus {
       outline: 2px solid var(--oq-brand-accent);
-      outline-offset: 1px;
+      outline-offset: -1px;
+      border-color: transparent;
     }
   }
 }
 
-.oq-login-erro {
+.oq-login-rotulo {
   font-family: var(--oq-font-mono);
-  font-size: 12px;
-  color: var(--oq-critical-foreground);
-  background: var(--oq-critical-soft);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--oq-text-secondary);
+}
+
+/* Campo de bipagem: borda forte e código em mono, como a barra de leitura da conferência. */
+.oq-login-bipe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--oq-border-strong);
   border-radius: var(--oq-radius-input);
-  padding: 8px 10px;
+  background: var(--oq-surface);
+  color: var(--oq-text-secondary);
+
+  &:focus-within {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: -1px;
+    border-color: transparent;
+    color: var(--oq-brand-text);
+  }
+
+  input {
+    flex: 1;
+    height: 100%;
+    min-width: 0;
+    border: none;
+    padding: 0;
+    background: transparent;
+    font-family: var(--oq-font-mono);
+    font-size: 17px;
+    letter-spacing: 0.18em;
+
+    &::placeholder {
+      font-family: var(--oq-font-body);
+      font-size: 14px;
+      letter-spacing: 0;
+      color: var(--oq-text-secondary);
+    }
+
+    &:hover,
+    &:focus {
+      outline: none;
+      border: none;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+    }
+  }
+}
+
+/* Senha com botão Mostrar/Ocultar dentro do campo. */
+.oq-login-senha {
+  position: relative;
+  display: flex;
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding-right: 76px;
+  }
+}
+
+.oq-login-senha__ver {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 12px;
+  border: none;
+  border-left: 1px solid var(--oq-border);
+  background: transparent;
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--oq-brand-text);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--oq-surface-2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: -2px;
+  }
+}
+
+.oq-login-caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--oq-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--oq-warning-foreground);
+}
+
+.oq-login-erro {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--oq-critical-foreground);
+  border-radius: var(--oq-radius-input);
+  background: var(--oq-critical-soft);
+  font-family: var(--oq-font-body);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--oq-critical-foreground);
+
+  oq-icon {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
 }
 
 .oq-login-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 8px;
+  height: 44px;
+  margin-top: 4px;
   border: none;
   border-radius: var(--oq-radius-input);
   background: var(--oq-brand);
   color: var(--oq-brand-ink);
-  padding: 10px;
-  font-family: var(--oq-font-display);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-family: var(--oq-font-body);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 
   &:hover:not(:disabled) {
     background: var(--oq-brand-hover);
   }
 
-  &:disabled {
-    opacity: 0.6;
-    cursor: wait;
+  &:focus-visible {
+    outline: 2px solid var(--oq-brand-accent);
+    outline-offset: 2px;
   }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+/* Rodapé de status, como a linha "Atualizado às" do cabeçalho. */
+.oq-login-rodape {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 28px;
+  border-top: 1px solid var(--oq-border);
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--oq-font-mono);
+  font-size: 12px;
+  color: var(--oq-text-secondary);
+}
+
+/* ---------- responsivo ---------- */
+@media (max-width: 959px) {
+  .oq-login-page {
+    grid-template-columns: 1fr;
+  }
+
+  .oq-login-foto {
+    display: none;
+  }
+
+  .oq-login-painel {
+    border-left: none;
+  }
+
+  .oq-login-conteudo {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .oq-login-rodape {
+    padding: 0 20px;
+  }
+
+  .oq-login-conteudo {
+    padding: 32px 20px;
+  }
+}
+
+/* V91 — aviso da troca obrigatória de senha. */
+.oq-login-aviso {
+  margin: 0;
+  font-size: 14px;
 }

@@ -29,6 +29,7 @@ data class UsuarioParaLogin(
     val nome: String,
     val email: String,
     val turno: String?,
+    val deveRedefinirSenha: Boolean = false,
 )
 
 object UsuariosRepository {
@@ -183,6 +184,7 @@ object UsuariosRepository {
             req.perfil?.let { v -> it[perfil] = v }
             req.ativo?.let { v -> it[ativo] = v }
             req.turno?.let { v -> it[turno] = v }
+            req.deveRedefinirSenha?.let { v -> it[deveRedefinirSenha] = v }
             if (req.alterarCodusuSankhya) it[codigoErp] = req.codusuSankhya
             it[atualizadoEm] = Instant.now()
         }
@@ -206,6 +208,8 @@ object UsuariosRepository {
 
         UsersTable.update({ (UsersTable.tenantId eq tenantId) and (UsersTable.id eq userId) }) {
             it[senhaHash] = BCrypt.hashpw(senhaNova, BCrypt.gensalt())
+            // V91: o próprio usuário trocou (validou a atual) → cumpriu a redefinição obrigatória.
+            if (senhaAtual != null) it[deveRedefinirSenha] = false
             it[atualizadoEm] = Instant.now()
         }
         true
@@ -267,6 +271,7 @@ object UsuariosRepository {
             nome = row[UsersTable.nome],
             email = row[UsersTable.email],
             turno = row[UsersTable.turno],
+            deveRedefinirSenha = row[UsersTable.deveRedefinirSenha],
         )
     }
 
@@ -314,6 +319,7 @@ object UsuariosRepository {
                 it[senhaHash] = BCrypt.hashpw(senhaNova, BCrypt.gensalt())
                 it[resetToken] = null
                 it[resetTokenExpira] = null
+                it[deveRedefinirSenha] = false
                 it[atualizadoEm] = Instant.now()
             }
             true
@@ -329,6 +335,7 @@ object UsuariosRepository {
         crachaoCodigo = this[UsersTable.crachaoCodigo],
         turno = this[UsersTable.turno],
         codusuSankhya = this[UsersTable.codigoErp],
+        deveRedefinirSenha = this[UsersTable.deveRedefinirSenha],
     )
 
     /** TSIUSU.CODUSU vinculado ao usuário do WMS (codigo_erp) — null sem vínculo. */
