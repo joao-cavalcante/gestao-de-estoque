@@ -1,11 +1,15 @@
 package wms.backend.impressao
 
 import kotlinx.serialization.Serializable
+import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.isNull
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.Table
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.or
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.javatime.timestamp
 import org.jetbrains.exposed.sql.selectAll
@@ -27,6 +31,8 @@ object ImpressaoOcTable : Table("app.impressao_oc") {
     val agente = text("agente").nullable()
     val solicitadoPor = text("solicitado_por").nullable()
     val nunotas = text("nunotas").nullable()
+    /** TGFORD.CODEMP da OC (V92); null = job antigo ou OC em mais de uma empresa. */
+    val codemp = integer("codemp").nullable()
     val criadoEm = timestamp("criado_em")
     val atualizadoEm = timestamp("atualizado_em")
     val entregueEm = timestamp("entregue_em").nullable()
@@ -57,7 +63,27 @@ data class ImpressaoOcDto(
     val atualizadoEm: String? = null,
     /** NUNOTAs que o job imprime (só o DANFE delas); null = OC inteira com romaneio. */
     val nunotas: String? = null,
+    /** Empresa da OC; null = job antigo ou OC em mais de uma empresa (qualquer agente imprime). */
+    val codemp: Int? = null,
 )
+
+/** Regras puras da fila de impressão por empresa (testadas em ImpressaoOcRegrasTest). */
+object ImpressaoOcRegras {
+    /**
+     * O agente logado com [permitidas] (null = sem restrição) pode imprimir o job da empresa [codemp]?
+     * Job sem empresa (antigo ou OC em mais de uma empresa) sai em qualquer agente.
+     */
+    fun agentePodePegar(permitidas: Set<Int>?, codemp: Int?): Boolean =
+        permitidas == null || codemp == null || codemp in permitidas
+
+    /** Empresa do job a partir das empresas da OC na TGFORD: só quando é uma só. */
+    fun codempDaOc(empresas: Collection<Int>): Int? = empresas.distinct().singleOrNull()
+
+    /** Mesmo job em andamento? Mesma OC (já filtrada), mesmas notas e mesma empresa (null casa com qualquer uma). */
+    fun mesmoJob(chaveNotas: String?, notasDoJob: String?, codemp: Int?, codempDoJob: Int?): Boolean =
+        notasDoJob?.split(',')?.sorted()?.joinToString(",") == chaveNotas &&
+            (codemp == null || codempDoJob == null || codemp == codempDoJob)
+}
 
 object ImpressaoOcRepository {
     /** Devolve o pedido de reentrega se o agente não confirmar a impressão nesse tempo. */
@@ -68,16 +94,18 @@ object ImpressaoOcRepository {
      * (aguardando SEFAZ / na fila / imprimindo): aí devolve esse. Evita imprimir de novo por clique repetido ou por
      * reimpressão pedida enquanto o Fechar OC ainda imprime (21/10/2026: OC 709 saiu 4 vezes).
      */
-    fun enfileirar(tenantId: UUID, oc: Long, motivo: String, solicitadoPor: String?, nunotas: Collection<Long>? = null): UUID = TenantTx.run(tenantId) {
+    fun enfileirar(
+        tenantId: UUID, oc: Long, motivo: String, solicitadoPor: String?, nunotas: Collection<Long>? = null, codemp: Int? = null,
+    ): UUID = TenantTx.run(tenantId) {
         // Serializa por OC: dois cliques simultâneos não criam dois jobs.
         exec("SELECT pg_advisory_xact_lock(hashtext('impressao_oc:$tenantId:$oc'))")
         val chaveNotas = nunotas?.takeIf { it.isNotEmpty() }?.sorted()?.joinToString(",")
-        val emAndamento = ImpressaoOcTable.select(ImpressaoOcTable.id, ImpressaoOcTable.nunotas)
+        val emAndamento = ImpressaoOcTable.select(ImpressaoOcTable.id, ImpressaoOcTable.nunotas, ImpressaoOcTable.codemp)
             .where {
                 (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.ordemCarga eq oc) and
                     (ImpressaoOcTable.status inList listOf(StatusImpressao.AGUARDANDO_SEFAZ, StatusImpressao.PRONTO, StatusImpressao.IMPRIMINDO))
             }
-            .firstOrNull { linha -> linha[ImpressaoOcTable.nunotas]?.split(',')?.sorted()?.joinToString(",") == chaveNotas }
+            .firstOrNull { linha -> ImpressaoOcRegras.mesmoJob(chaveNotas, linha[ImpressaoOcTable.nunotas], codemp, linha[ImpressaoOcTable.codemp]) }
         if (emAndamento != null) return@run emAndamento[ImpressaoOcTable.id]
         val novo = UUID.randomUUID()
         ImpressaoOcTable.insert {
@@ -90,6 +118,7 @@ object ImpressaoOcRepository {
             it[tentativas] = 0
             it[ImpressaoOcTable.solicitadoPor] = solicitadoPor
             it[ImpressaoOcTable.nunotas] = chaveNotas
+            it[ImpressaoOcTable.codemp] = codemp
             it[criadoEm] = Instant.now()
             it[atualizadoEm] = Instant.now()
         }
@@ -136,14 +165,14 @@ object ImpressaoOcRepository {
      * Entrega o job pronto mais antigo ao agente (vira 'imprimindo'). Job 'imprimindo' há mais de 5 min
      * sem confirmação (agente caiu no meio) volta pra fila antes da escolha.
      */
-    fun proximoParaAgente(tenantId: UUID, agente: String): ImpressaoOcDto? = TenantTx.run(tenantId) {
+    fun proximoParaAgente(tenantId: UUID, agente: String, empresas: Set<Int>? = null): ImpressaoOcDto? = TenantTx.run(tenantId) {
         val limite = Instant.now().minusSeconds(LIMITE_IMPRIMINDO_SEG)
         ImpressaoOcTable.update({
             (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.status eq StatusImpressao.IMPRIMINDO) and
                 (ImpressaoOcTable.entregueEm lessEq limite)
         }) { it[status] = StatusImpressao.PRONTO }
         val linha = ImpressaoOcTable.selectAll()
-            .where { (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.status eq StatusImpressao.PRONTO) }
+            .where { (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.status eq StatusImpressao.PRONTO) and daEmpresa(empresas) }
             .orderBy(ImpressaoOcTable.criadoEm to SortOrder.ASC)
             .limit(1)
             .forUpdate()
@@ -164,9 +193,9 @@ object ImpressaoOcRepository {
             .firstOrNull()?.dto()
     }
 
-    fun contarProntos(tenantId: UUID): Long = TenantTx.run(tenantId) {
+    fun contarProntos(tenantId: UUID, empresas: Set<Int>? = null): Long = TenantTx.run(tenantId) {
         ImpressaoOcTable.selectAll()
-            .where { (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.status eq StatusImpressao.PRONTO) }
+            .where { (ImpressaoOcTable.tenantId eq tenantId) and (ImpressaoOcTable.status eq StatusImpressao.PRONTO) and daEmpresa(empresas) }
             .count()
     }
 
@@ -211,6 +240,12 @@ object ImpressaoOcRepository {
         }
     }
 
+    /** Mesma regra de [ImpressaoOcRegras.agentePodePegar] em SQL: sem restrição, sem empresa ou empresa do agente. */
+    private fun daEmpresa(empresas: Set<Int>?): Op<Boolean> =
+        if (empresas == null) Op.TRUE
+        else if (empresas.isEmpty()) ImpressaoOcTable.codemp.isNull()
+        else ImpressaoOcTable.codemp.isNull() or (ImpressaoOcTable.codemp inList empresas)
+
     private fun ResultRow.dto() = ImpressaoOcDto(
         id = this[ImpressaoOcTable.id].toString(),
         ordemCarga = this[ImpressaoOcTable.ordemCarga],
@@ -224,6 +259,7 @@ object ImpressaoOcRepository {
         impressoEm = this[ImpressaoOcTable.impressoEm]?.toString(),
         atualizadoEm = this[ImpressaoOcTable.atualizadoEm].toString(),
         nunotas = this[ImpressaoOcTable.nunotas],
+        codemp = this[ImpressaoOcTable.codemp],
     )
 }
 

@@ -36,12 +36,14 @@ fun Route.impressaoOcRoutes() {
                 return@get call.respond(HttpStatusCode.Forbidden, mapOf("erro" to "use uma conta de estação no agente de impressão"))
             }
             // Botão "Testar" do agente: só confere login/permissão e conta a fila, sem pegar job.
+            // Acesso por empresa (V92): o agente só imprime as OCs das empresas do login dele.
+            val empresas = wms.backend.permissoes.EmpresasAcesso.permitidas(claims)
             if (call.request.queryParameters["teste"] != null) {
-                return@get call.respond(mapOf("prontos" to ImpressaoOcRepository.contarProntos(claims.tenantId)))
+                return@get call.respond(mapOf("prontos" to ImpressaoOcRepository.contarProntos(claims.tenantId, empresas)))
             }
             val agente = call.request.queryParameters["agente"]?.take(100) ?: nomeUsuario(claims)
             AgentesImpressao.visto(claims.tenantId, agente)
-            val job = ImpressaoOcRepository.proximoParaAgente(claims.tenantId, agente)
+            val job = ImpressaoOcRepository.proximoParaAgente(claims.tenantId, agente, empresas)
                 ?: return@get call.respond(HttpStatusCode.NoContent)
             call.respond(job)
         }
@@ -68,7 +70,11 @@ fun Route.impressaoOcRoutes() {
         val horas = call.request.queryParameters["horas"]?.toLongOrNull()?.coerceIn(1, 168) ?: 24
         // Acesso por empresa (V80): só jobs das OCs que o usuário vê.
         val ocsVistas = wms.backend.permissoes.EmpresasAcesso.ocsPermitidas(claims)
-        val jobs = ImpressaoOcRepository.recentes(claims.tenantId, horas, 200).filter { ocsVistas == null || it.ordemCarga in ocsVistas }
+        val permitidas = wms.backend.permissoes.EmpresasAcesso.permitidas(claims)
+        val jobs = ImpressaoOcRepository.recentes(claims.tenantId, horas, 200).filter {
+            // Job com empresa (V92) vale pela empresa; antigo, pelas OCs que o usuário vê.
+            if (it.codemp != null) wms.backend.permissoes.EmpresasAcesso.permite(permitidas, it.codemp) else ocsVistas == null || it.ordemCarga in ocsVistas
+        }
         call.respond(PainelImpressaoDto(AgentesImpressao.listar(claims.tenantId), jobs))
     }
 
@@ -103,11 +109,13 @@ fun Route.impressaoOcRoutes() {
                 )
             }
             // ?job=<id>: reimprime o que aquele job imprime (ex.: só o DANFE da nota que saiu separada).
-            val nunotas = call.request.queryParameters["job"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+            val jobOrigem = call.request.queryParameters["job"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
                 ?.let { ImpressaoOcRepository.buscar(claims.tenantId, it) }
-                ?.takeIf { it.ordemCarga == oc }?.nunotas
-                ?.split(',')?.mapNotNull { it.trim().toLongOrNull() }
-            ImpressaoOcRepository.enfileirar(claims.tenantId, oc, "reimpressao", nomeUsuario(claims), nunotas)
+                ?.takeIf { it.ordemCarga == oc }
+            val nunotas = jobOrigem?.nunotas?.split(',')?.mapNotNull { it.trim().toLongOrNull() }
+            // Empresa (V92): a do job reimpresso; senão a do último job da OC.
+            val codemp = jobOrigem?.codemp ?: ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc))[oc]?.codemp
+            ImpressaoOcRepository.enfileirar(claims.tenantId, oc, "reimpressao", nomeUsuario(claims), nunotas, codemp)
             call.respond(ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc)).getValue(oc))
         }
         get("/job/{id}/pdf") {
