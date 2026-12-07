@@ -52,7 +52,11 @@ fun Route.authRoutes() {
             call.respond(
                 LoginResponse(
                     token = token,
-                    usuario = UsuarioDto(usuario.userId.toString(), usuario.nome, usuario.email, usuario.perfil, usuario.ativo, turno = usuario.turno),
+                    usuario = UsuarioDto(
+                        usuario.userId.toString(), usuario.nome, usuario.email, usuario.perfil, usuario.ativo, turno = usuario.turno,
+                        // V91: só o login por e-mail obriga a trocar a senha (estação/crachá não usa senha).
+                        deveRedefinirSenha = usuario.deveRedefinirSenha,
+                    ),
                     tenantSlug = tenantSlug,
                 ),
             )

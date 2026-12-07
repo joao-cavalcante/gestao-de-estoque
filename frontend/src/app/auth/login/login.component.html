@@ -35,7 +35,35 @@
         </button>
       </div>
 
-      @if (aba() === 'senha') {
+      @if (redefinindo()) {
+        <!-- V91: troca obrigatória de senha (flag "Exigir nova senha" ligada no usuário). -->
+        <form class="oq-login-form" (ngSubmit)="salvarNovaSenha()">
+          <p class="oq-login-aviso">Defina uma nova senha para continuar.</p>
+          <label class="oq-login-campo">
+            <span class="oq-login-rotulo">Nova senha</span>
+            <input type="password" name="novaSenha" [(ngModel)]="novaSenha" autocomplete="new-password" required />
+          </label>
+          <label class="oq-login-campo">
+            <span class="oq-login-rotulo">Confirme a nova senha</span>
+            <input type="password" name="confirmaSenha" [(ngModel)]="confirmaSenha" autocomplete="new-password" required />
+          </label>
+          @if (erro()) {
+            <div class="oq-login-erro" role="alert">
+              <oq-icon name="circle-alert" [size]="15" />
+              <span>{{ erro() }}</span>
+            </div>
+          }
+          <button type="submit" class="oq-login-btn" [disabled]="carregando() || !novaSenha || !confirmaSenha">
+            @if (carregando()) {
+              <oq-spinner [size]="15" />
+              Salvando…
+            } @else {
+              Salvar e entrar
+            }
+          </button>
+          <button type="button" class="oq-login-senha__ver" (click)="cancelarRedefinicao()">Voltar</button>
+        </form>
+      } @else if (aba() === 'senha') {
         <form class="oq-login-form" (ngSubmit)="entrar()">
           <label class="oq-login-campo">
             <span class="oq-login-rotulo">E-mail</span>

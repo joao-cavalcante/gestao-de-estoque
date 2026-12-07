@@ -23,13 +23,15 @@ interface FormUsuario {
   codusuSankhya: string;
   /** V80 — empresa (CODEMP) do usuário; obrigatória, menos para administrador e coordenador da empresa (veem todas). */
   empresa: number | null;
+  /** V91 — exige nova senha no próximo login por e-mail. */
+  deveRedefinirSenha: boolean;
 }
 
 type FiltroUsuario = 'todos' | 'OPERADOR' | 'COORDENADORES' | 'ADMINISTRADOR' | 'outros';
 
 
 function formVazio(): FormUsuario {
-  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresa: null };
+  return { nome: '', email: '', senha: '', perfil: 'OPERADOR', crachaoCodigo: '', turno: '', codusuSankhya: '', empresa: null, deveRedefinirSenha: false };
 }
 
 @Component({
@@ -317,6 +319,7 @@ export class UsuarioListComponent implements OnInit {
       turno: usuario.turno ?? '',
       codusuSankhya: usuario.codusuSankhya != null ? String(usuario.codusuSankhya) : '',
       empresa: usuario.empresas?.[0] ?? null,
+      deveRedefinirSenha: !!usuario.deveRedefinirSenha,
     };
     this.modalErro.set(null);
     this.salvoOk.set(false);
@@ -381,6 +384,7 @@ export class UsuarioListComponent implements OnInit {
         alterarCodusuSankhya: true,
         codusuSankhya: this.codusuDoForm(),
         empresas: this.empresasDoForm(),
+        deveRedefinirSenha: this.form.deveRedefinirSenha,
       })
       .subscribe({
       next: () => {

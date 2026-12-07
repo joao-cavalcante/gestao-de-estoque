@@ -21,7 +21,7 @@ export class UsuarioService {
     return this.http.post<Usuario>(this.baseUrl, req);
   }
 
-  atualizar(id: string, req: Partial<Pick<Usuario, 'nome' | 'perfil' | 'ativo' | 'turno' | 'codusuSankhya' | 'empresas'>> & { alterarCodusuSankhya?: boolean }): Observable<unknown> {
+  atualizar(id: string, req: Partial<Pick<Usuario, 'nome' | 'perfil' | 'ativo' | 'turno' | 'codusuSankhya' | 'empresas' | 'deveRedefinirSenha'>> & { alterarCodusuSankhya?: boolean }): Observable<unknown> {
     return this.http.patch(`${this.baseUrl}/${id}`, req);
   }
 

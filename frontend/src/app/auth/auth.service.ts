@@ -40,6 +40,15 @@ export class AuthService {
     this.tenantSlug.set(res.tenantSlug);
   }
 
+  /** V91: troca obrigatória feita — a sessão segue sem a flag. */
+  senhaRedefinida(): void {
+    const u = this.usuario();
+    if (!u) return;
+    const atualizado = { ...u, deveRedefinirSenha: false };
+    localStorage.setItem(CHAVE_USUARIO, JSON.stringify(atualizado));
+    this.usuario.set(atualizado);
+  }
+
   logout(): void {
     localStorage.removeItem(CHAVE_TOKEN);
     localStorage.removeItem(CHAVE_USUARIO);

@@ -11,6 +11,8 @@ export interface Usuario {
   codusuSankhya?: number | null;
   /** V80 — empresas (CODEMP) que o usuário vê; vazio = todas. */
   empresas?: number[];
+  /** V91 — obrigado a trocar a senha no próximo login por e-mail. */
+  deveRedefinirSenha?: boolean;
 }
 
 export interface Empresa {

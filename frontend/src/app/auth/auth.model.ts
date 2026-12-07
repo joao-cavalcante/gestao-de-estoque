@@ -7,6 +7,8 @@ export interface Usuario {
   crachaoCodigo?: string | null;
   /** 'MANHA' | 'NOITE' | null — exibido no header global ("Unidade / Turno"). */
   turno?: string | null;
+  /** V91 — login por e-mail obriga a trocar a senha antes de entrar. */
+  deveRedefinirSenha?: boolean;
 }
 
 /**

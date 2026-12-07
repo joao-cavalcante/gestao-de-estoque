@@ -203,6 +203,12 @@
                   </select>
                 </div>
               </div>
+              @if (editandoId()) {
+                <label class="oq-form-check">
+                  <input type="checkbox" name="deveRedefinirSenha" [(ngModel)]="form.deveRedefinirSenha" />
+                  <span>Exigir nova senha no próximo login (e-mail e senha; o crachá não é afetado)</span>
+                </label>
+              }
               @if (!veTodasUnidades(form.perfil) && empresasSankhya().length) {
                 @if (empresasAntes() > 1) {
                   <span class="oq-form-hint">Hoje vê {{ empresasAntes() }} empresas; ao salvar, fica só com a escolhida.</span>

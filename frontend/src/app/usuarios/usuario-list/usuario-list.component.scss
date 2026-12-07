@@ -35,3 +35,14 @@
   color: var(--oq-text-secondary);
 }
 
+
+/* V91 — "Exigir nova senha no próximo login". */
+.oq-form-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  cursor: pointer;
+  input { margin: 0; }
+}

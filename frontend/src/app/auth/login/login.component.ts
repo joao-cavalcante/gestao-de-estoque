@@ -2,6 +2,7 @@ import { AfterViewInit, Component, DestroyRef, ElementRef, ViewChild, computed, 
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../auth.service';
+import { HttpClient } from '@angular/common/http';
 import { OqSpinnerComponent } from '../../shared/icons/oq-spinner.component';
 import { OqIconComponent } from '../../shared/icons/oq-icon.component';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -48,6 +49,13 @@ export class LoginComponent implements AfterViewInit {
   readonly capsLock = signal(false);
   readonly versao = VERSAO.numero === 'dev' ? 'versão de desenvolvimento' : `v${VERSAO.numero}`;
   erro = signal<string | null>(null);
+
+  private readonly http = inject(HttpClient);
+
+  /** V91: login por e-mail com a flag ligada → pede a nova senha antes de entrar. */
+  readonly redefinindo = signal(false);
+  novaSenha = '';
+  confirmaSenha = '';
 
   readonly tenantSlug = localStorage.getItem(CHAVE_TENANT) ?? TENANT_PADRAO;
   crachaoCodigo = '';
@@ -98,6 +106,12 @@ export class LoginComponent implements AfterViewInit {
       next: () => {
         localStorage.setItem(CHAVE_EMAIL, this.email.trim());
         this.carregando.set(false);
+        if (this.auth.usuario()?.deveRedefinirSenha) {
+          this.novaSenha = '';
+          this.confirmaSenha = '';
+          this.redefinindo.set(true);
+          return;
+        }
         this.router.navigate([this.auth.usuario()?.perfil === 'TV' ? '/tv' : '/fila-tarefas']);
       },
       error: (err) => {
@@ -105,6 +119,36 @@ export class LoginComponent implements AfterViewInit {
         this.erro.set(mensagemErro(err, 'Falha ao entrar.'));
       },
     });
+  }
+
+  salvarNovaSenha(): void {
+    const id = this.auth.usuario()?.id;
+    if (!id || this.carregando()) return;
+    if (this.novaSenha.length < 6) return this.erro.set('A nova senha precisa ter pelo menos 6 caracteres.');
+    if (this.novaSenha !== this.confirmaSenha) return this.erro.set('As senhas não conferem.');
+    if (this.novaSenha === this.senha) return this.erro.set('A nova senha precisa ser diferente da atual.');
+    this.carregando.set(true);
+    this.erro.set(null);
+    this.http.post(`/api/usuarios/${id}/alterar-senha`, { senhaAtual: this.senha, senhaNova: this.novaSenha }).subscribe({
+      next: () => {
+        this.carregando.set(false);
+        this.redefinindo.set(false);
+        this.senha = '';
+        this.auth.senhaRedefinida();
+        this.router.navigate([this.auth.usuario()?.perfil === 'TV' ? '/tv' : '/fila-tarefas']);
+      },
+      error: (err) => {
+        this.carregando.set(false);
+        this.erro.set(mensagemErro(err, 'Falha ao trocar a senha.'));
+      },
+    });
+  }
+
+  cancelarRedefinicao(): void {
+    this.redefinindo.set(false);
+    this.senha = '';
+    this.erro.set(null);
+    this.auth.logout();
   }
 
   entrarComCracha(): void {
