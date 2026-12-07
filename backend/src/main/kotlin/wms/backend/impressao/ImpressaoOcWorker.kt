@@ -68,7 +68,7 @@ object ImpressaoOcWorker {
                     }
                     withContext(Dispatchers.IO) {
                         ImpressaoOcRepository.marcarPronto(tenantId, id, r.pdf, r.impressas.size, aviso)
-                        faltaram.forEach { ImpressaoOcRepository.enfileirar(tenantId, job.ordemCarga, "nota_pendente", null, listOf(it.nunota)) }
+                        faltaram.forEach { ImpressaoOcRepository.enfileirar(tenantId, job.ordemCarga, "nota_pendente", null, listOf(it.nunota), job.codemp) }
                     }
                     println("INFO: impressão OC ${job.ordemCarga} — PDF pronto (${r.impressas.size} nota(s), ${r.pdf.size} bytes)" +
                         (aviso?.let { " — $it" } ?: ""))

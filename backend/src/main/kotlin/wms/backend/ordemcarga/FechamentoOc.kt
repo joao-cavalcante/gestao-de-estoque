@@ -413,10 +413,12 @@ object FechamentoOcService {
         val faturados = resultado.count { it.situacao == "faturar" }
         ProgressoEmissao.atualizar("oc:$oc", ProgressoEmissaoDto("fechando", faturados, faturados, null))
         return runCatching { fecharNoSankhya(tenantSlug, tenantId, oc) }.fold(
-            onSuccess = {
+            onSuccess = { empresas ->
                 // Impressão automática (romaneio + DANFEs): o worker espera a SEFAZ e o agente local imprime.
                 // O job de "fechamento" também é o registro da saída da OC (tela Cargas: hora e quem fechou).
-                runCatching { ImpressaoOcRepository.enfileirar(tenantId, oc, "fechamento", fechadoPor) }
+                runCatching { ImpressaoOcRepository.enfileirar(
+                    tenantId, oc, "fechamento", fechadoPor, codemp = wms.backend.impressao.ImpressaoOcRegras.codempDaOc(empresas),
+                ) }
                     .onFailure { e -> println("AVISO: fechamento OC $oc — não enfileirou a impressão: ${e.message}") }
                 previa.copy(pedidos = resultado, ocFechada = true, mensagem = "Notas faturadas e confirmadas e OC $oc fechada no Sankhya.")
             },
@@ -427,8 +429,8 @@ object FechamentoOcService {
         )
     }
 
-    /** TGFORD.SITUACAO = 'F' em toda empresa da OC ainda aberta; confere lendo de volta. */
-    private suspend fun fecharNoSankhya(tenantSlug: String, tenantId: UUID, oc: Long) {
+    /** TGFORD.SITUACAO = 'F' em toda empresa da OC ainda aberta; confere lendo de volta. Devolve as empresas fechadas. */
+    private suspend fun fecharNoSankhya(tenantSlug: String, tenantId: UUID, oc: Long): List<Int> {
         val empresas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
             "SELECT CODEMP FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'",
@@ -461,6 +463,7 @@ object FechamentoOcService {
         // Antes invalidava o cache: até o próximo sync a fila ficava sem a situação e mostrava "Fechar OC" de novo.
         TransporteOrdemCarga.marcarSituacao(tenantId, oc, "F")
         println("INFO: OC $oc fechada no Sankhya (TGFORD.SITUACAO = 'F', empresas $empresas)")
+        return empresas
     }
 }
 
