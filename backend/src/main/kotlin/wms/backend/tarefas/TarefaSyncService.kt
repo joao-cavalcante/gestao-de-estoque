@@ -261,7 +261,8 @@ object TarefaSyncService {
     /**
      * Conferida e depois EXCLUÍDA no Sankhya: revalidarNaoVistasNoCiclo só olha as ativas, então essas ficavam
      * na fila para sempre ("Aguardando nota" com o mesmo NUMNOTA repetido quando a entrada é relançada).
-     * Só existência (SELECT NUNOTA), a cada 5 min, das concluídas dos últimos 15 dias — não reconcilia status.
+     * Existência e ORDEMCARGA (SELECT NUNOTA, ORDEMCARGA), a cada 5 min, das concluídas dos últimos 15 dias — não
+     * reconcilia status; a OC é corrigida quando o pedido foi trocado de OC depois de conferido.
      */
     private suspend fun removerConcluidasExcluidas(tenantSlug: String, tenantId: UUID) {
         val agora = Instant.now()
@@ -274,12 +275,21 @@ object TarefaSyncService {
         }
         if (candidatas.isEmpty()) return
 
-        val existentes = mutableSetOf<Long>()
+        // ORDEMCARGA junto: pedido conferido e depois trocado de OC no Sankhya não volta mais pelo CRITERIO_BASE.
+        val ordemCargaPorNunota = mutableMapOf<Long, String?>()
         candidatas.chunked(500).forEach { lote ->
             wms.backend.erp.SankhyaDbExplorerClient.executarQuery(
                 tenantSlug,
-                "SELECT NUNOTA FROM TGFCAB WHERE NUNOTA IN (${lote.joinToString(",")})",
-            ).mapNotNullTo(existentes) { it["NUNOTA"]?.toBigDecimalOrNull()?.toLong() }
+                "SELECT NUNOTA, ORDEMCARGA FROM TGFCAB WHERE NUNOTA IN (${lote.joinToString(",")})",
+            ).forEach { r ->
+                val nunota = r["NUNOTA"]?.toBigDecimalOrNull()?.toLong() ?: return@forEach
+                ordemCargaPorNunota[nunota] = r["ORDEMCARGA"]
+            }
+        }
+        val existentes = ordemCargaPorNunota.keys
+        if (existentes.isNotEmpty()) {
+            val corrigidas = TenantTx.run(tenantId) { TarefasRepository.atualizarOrdemCargaTx(tenantId, ordemCargaPorNunota) }
+            if (corrigidas.isNotEmpty()) println("Sync: OC trocada no Sankhya depois da conferência (tenant $tenantSlug): $corrigidas")
         }
         // Resposta vazia pra um lote grande é mais provável falha de leitura do que exclusão em massa — não apaga.
         if (existentes.isEmpty() && candidatas.size > 20) {

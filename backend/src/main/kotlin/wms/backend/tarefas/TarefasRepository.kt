@@ -2,6 +2,7 @@ package wms.backend.tarefas
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import org.jetbrains.exposed.sql.SortOrder
@@ -325,6 +326,44 @@ object TarefasRepository {
                     (TarefasTable.sankhyaAtualizadoEm greaterEq desde)
             }
             .map { it[TarefasTable.nunota].toLong() }
+    }
+
+    /**
+     * Pedido conferido e depois trocado de OC no Sankhya: a conferência finalizada tira a nota do CRITERIO_BASE,
+     * então o ORDEMCARGA do mirror ficava com a OC antiga e a OC nova não aparecia na fila (OC 2418 → 2429,
+     * pedidos 99795/100043, 10/12/2026). Recebe o TGFCAB.ORDEMCARGA atual de cada nota e grava só o que mudou.
+     * Devolve as notas corrigidas.
+     */
+    fun atualizarOrdemCargaTx(tenantId: UUID, ordemCargaSankhya: Map<Long, String?>): List<Long> {
+        if (ordemCargaSankhya.isEmpty()) return emptyList()
+        val agora = Instant.now()
+        val corrigidas = mutableListOf<Long>()
+        TarefasTable.selectAll()
+            .where {
+                (TarefasTable.tenantId eq tenantId) and
+                    (TarefasTable.nunota inList ordemCargaSankhya.keys.map { it.toInt() })
+            }
+            .toList()
+            .forEach { row ->
+                val nunotaInt = row[TarefasTable.nunota]
+                val novoDados = dadosComOrdemCarga(row[TarefasTable.dados], ordemCargaSankhya[nunotaInt.toLong()])
+                    ?: return@forEach
+                TarefasTable.update({ (TarefasTable.tenantId eq tenantId) and (TarefasTable.nunota eq nunotaInt) }) {
+                    it[dados] = novoDados
+                    it[localAtualizadoEm] = agora
+                }
+                corrigidas += nunotaInt.toLong()
+            }
+        return corrigidas
+    }
+
+    /** `dados` com ORDEMCARGA trocado pela OC do Sankhya, ou null se já é a mesma (sem OC no Sankhya = "0"). */
+    fun dadosComOrdemCarga(dadosJson: String, ordemCargaSankhya: String?): String? {
+        val dados = runCatching { Json.parseToJsonElement(dadosJson) as JsonObject }.getOrNull() ?: return null
+        val local = normalizarOrdemCarga(dados["ORDEMCARGA"]?.jsonPrimitive?.contentOrNull)
+        val sankhya = normalizarOrdemCarga(ordemCargaSankhya)
+        if (local == sankhya) return null
+        return JsonObject(dados + ("ORDEMCARGA" to JsonPrimitive(sankhya?.toString() ?: "0"))).toString()
     }
 
     /**
