@@ -675,7 +675,7 @@ object TarefasRepository {
     }
 
     /** Modalidade de cada nota das OCs (mirror local) — pra somar os pins no card da OC do Mapa. */
-    fun modalidadePorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>): Map<Long, List<ModalidadePedido>> = TenantTx.run(tenantId) {
+    fun modalidadePorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>, empresaPorOc: Map<Long, Int> = emptyMap()): Map<Long, List<ModalidadePedido>> = TenantTx.run(tenantId) {
         if (ordensCarga.isEmpty()) return@run emptyMap()
         TarefasTable.selectAll()
             .where { TarefasTable.tenantId eq tenantId }
@@ -683,7 +683,7 @@ object TarefasRepository {
                 val dados = runCatching { Json.parseToJsonElement(row[TarefasTable.dados]) as JsonObject }.getOrNull()
                 if (!ehSaida(dados)) return@mapNotNull null
                 val oc = normalizarOrdemCarga(dados?.get("ORDEMCARGA")?.jsonPrimitive?.contentOrNull) ?: return@mapNotNull null
-                if (oc !in ordensCarga) return@mapNotNull null
+                if (oc !in ordensCarga || !daEmpresaDaOc(dados, oc, empresaPorOc)) return@mapNotNull null
                 oc to modalidadeDe(dados)
             }
             .groupBy({ it.first }, { it.second })
@@ -705,7 +705,7 @@ object TarefasRepository {
         } ?: 0.0
 
     /** Pedidos de saída de cada OC (mirror local, todos os status) — mesmo universo do mapa da OC. */
-    fun pedidosPorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>): Map<Long, List<PedidoDaOc>> = TenantTx.run(tenantId) {
+    fun pedidosPorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>, empresaPorOc: Map<Long, Int> = emptyMap()): Map<Long, List<PedidoDaOc>> = TenantTx.run(tenantId) {
         if (ordensCarga.isEmpty()) return@run emptyMap()
         TarefasTable.selectAll()
             .where { TarefasTable.tenantId eq tenantId }
@@ -713,7 +713,7 @@ object TarefasRepository {
                 val dados = runCatching { Json.parseToJsonElement(row[TarefasTable.dados]) as JsonObject }.getOrNull()
                 if (!ehSaida(dados)) return@mapNotNull null
                 val oc = normalizarOrdemCarga(dados?.get("ORDEMCARGA")?.jsonPrimitive?.contentOrNull) ?: return@mapNotNull null
-                if (oc !in ordensCarga) return@mapNotNull null
+                if (oc !in ordensCarga || !daEmpresaDaOc(dados, oc, empresaPorOc)) return@mapNotNull null
                 fun campo(nome: String) = dados?.get(nome)?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
                 oc to PedidoDaOc(
                     nunota = row[TarefasTable.nunota].toLong(),
@@ -750,6 +750,28 @@ object TarefasRepository {
      * Ordens de Carga com alguma nota no mirror local (fila de conferência) cujo status NÃO está em
      * [statusIgnorados] (ex.: conferência concluída) — [normalizarOrdemCarga].
      */
+    /** TGFCAB.CODEMP da nota no mirror = empresa da OC dela (o número da OC repete entre empresas, 21/12/2026). */
+    fun codempDe(dados: JsonObject?): Int? =
+        dados?.get("CODEMP")?.jsonPrimitive?.contentOrNull?.trim()?.let { it.toIntOrNull() ?: it.toDoubleOrNull()?.toInt() }
+
+    /** Sem empresa definida pra OC em [empresaPorOc] = aceita (regra antiga). */
+    private fun daEmpresaDaOc(dados: JsonObject?, oc: Long, empresaPorOc: Map<Long, Int>): Boolean =
+        empresaPorOc[oc]?.let { it == codempDe(dados) } ?: true
+
+    /** OC → empresas com nota na fila cujo status NÃO está em [statusIgnorados] (como [ordensCargaNaFila]). */
+    fun empresasDasOcsNaFila(tenantId: UUID, statusIgnorados: Set<String>): Map<Long, Set<Int>> = TenantTx.run(tenantId) {
+        TarefasTable.selectAll()
+            .where { TarefasTable.tenantId eq tenantId }
+            .mapNotNull { row ->
+                if (row[TarefasTable.statusOperacional] in statusIgnorados) return@mapNotNull null
+                val dados = runCatching { Json.parseToJsonElement(row[TarefasTable.dados]) as JsonObject }.getOrNull()
+                if (!ehSaida(dados)) return@mapNotNull null
+                val oc = normalizarOrdemCarga(dados?.get("ORDEMCARGA")?.jsonPrimitive?.contentOrNull) ?: return@mapNotNull null
+                codempDe(dados)?.let { oc to it }
+            }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
     fun ordensCargaNaFila(tenantId: UUID, statusIgnorados: Set<String>): Set<Long> = TenantTx.run(tenantId) {
         TarefasTable.selectAll()
             .where { TarefasTable.tenantId eq tenantId }
@@ -762,7 +784,7 @@ object TarefasRepository {
             .toSet()
     }
 
-    fun statusPorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>): List<Pair<Long, String>> = TenantTx.run(tenantId) {
+    fun statusPorOrdemCarga(tenantId: UUID, ordensCarga: Set<Long>, empresaPorOc: Map<Long, Int> = emptyMap()): List<Pair<Long, String>> = TenantTx.run(tenantId) {
         if (ordensCarga.isEmpty()) return@run emptyList()
         TarefasTable.selectAll()
             .where { TarefasTable.tenantId eq tenantId }
@@ -774,7 +796,7 @@ object TarefasRepository {
                     ?.trim()?.takeIf { it.isNotEmpty() }
                     ?.let { it.toLongOrNull() ?: it.toDoubleOrNull()?.toLong() }
                     ?: return@mapNotNull null
-                if (ordemCarga !in ordensCarga) return@mapNotNull null
+                if (ordemCarga !in ordensCarga || !daEmpresaDaOc(dados, ordemCarga, empresaPorOc)) return@mapNotNull null
                 ordemCarga to row[TarefasTable.statusOperacional]
             }
     }

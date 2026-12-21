@@ -46,7 +46,30 @@ object MapaSeparacaoService {
     /** + NUMNOTA pro cabeçalho do mapa S/ Ordem de Carga (identificação do pedido impresso). */
     private val FIELDS_NOTA_SEM_OC = FIELDS_NOTA + "NUMNOTA"
     private val FIELDS_ORDEM = listOf("ORDEMCARGA", "CODEMP", "PESOMAX", "CODVEICULO", "CODPARCMOTORISTA", "DTALTER")
-    private val FIELDS_ORDEM_LISTA = listOf("ORDEMCARGA", "CODEMP", "DTPREVSAIDA", "CODVEICULO", "CODPARCMOTORISTA", "SITUACAO", "DTALTER")
+    private val FIELDS_ORDEM_LISTA = listOf("ORDEMCARGA", "CODEMP", "DTPREVSAIDA", "CODVEICULO", "CODPARCMOTORISTA", "SITUACAO", "DTALTER", "DTINIC")
+
+    /**
+     * Empresa da OC do mapa (o número repete entre empresas — OC 68 da Filial puxava a 68 da Matriz, 21/12/2026):
+     * a informada; senão a única empresa com pedido ainda na fila da Torre com essa OC; senão a regra do
+     * fechamento ([wms.backend.ordemcarga.EmpresaDaOc]: única aberta); senão a OC mais recente (DTINIC).
+     */
+    suspend fun empresaDoMapa(tenantSlug: String, tenantId: UUID, oc: Long, informada: Int?): Int? {
+        if (informada != null) return informada
+        withContext(Dispatchers.IO) { TarefasRepository.empresasDasOcsNaFila(tenantId, STATUS_CONFERIDA) }[oc]
+            ?.singleOrNull()?.let { return it }
+        val linhas = wms.backend.erp.SankhyaDbExplorerClient.executarQuery(
+            tenantSlug,
+            "SELECT CODEMP, NVL(SITUACAO, 'A') AS SITUACAO, TO_CHAR(DTINIC, 'YYYYMMDDHH24MISS') AS DTINIC FROM TGFORD WHERE ORDEMCARGA = $oc",
+        ).mapNotNull { r -> r["CODEMP"]?.toBigDecimalOrNull()?.toInt()?.let { Triple(it, r["SITUACAO"]?.trim() ?: "A", r["DTINIC"]?.trim().orEmpty()) } }
+        wms.backend.ordemcarga.EmpresaDaOc.escolher(linhas.map { it.first to it.second })?.let { return it }
+        return linhas.maxByOrNull { it.third }?.first
+    }
+
+    /** "dd/MM/yyyy ..." ou "ddMMyyyy ..." → data (só o dia). */
+    private fun dataDe(bruto: String?): java.time.LocalDate? {
+        val f = formatarDataHora(bruto) ?: return null
+        return runCatching { java.time.LocalDate.parse(f.take(10), java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrNull()
+    }
 
     /**
      * TGFORD.DTALTER como vem do Sankhya ("05102026 15:20:42" ou "05/10/2026 15:20:42") → "05/10/2026 15:20:42".
@@ -113,12 +136,14 @@ object MapaSeparacaoService {
      * veículo/motorista/itens só dependem delas, não umas das outras.
      */
     /** [somentePedidos] = mapa da OC só com esses Nº Únicos ("Imprimir só os pedidos novos"); null = OC inteira. */
-    suspend fun montar(tenantSlug: String, tenantId: UUID, ordemCarga: Long, somentePedidos: Set<Long>? = null): MapaSeparacaoDto = coroutineScope {
+    suspend fun montar(tenantSlug: String, tenantId: UUID, ordemCarga: Long, somentePedidos: Set<Long>? = null, codempInformada: Int? = null): MapaSeparacaoDto = coroutineScope {
+        val codemp = empresaDoMapa(tenantSlug, tenantId, ordemCarga, codempInformada)
+        val filtroEmpresa = codemp?.let { " AND CODEMP = $it" } ?: ""
         val notasRawDeferred = async {
             SankhyaLoadRecordsClient.parseRows(
                 SankhyaLoadRecordsClient.loadRecords(
                     tenantSlug,
-                    LoadRecordsRequest(entityName = "CabecalhoNota", fields = FIELDS_NOTA, criteriaExpression = "ORDEMCARGA = $ordemCarga"),
+                    LoadRecordsRequest(entityName = "CabecalhoNota", fields = FIELDS_NOTA, criteriaExpression = "ORDEMCARGA = $ordemCarga$filtroEmpresa"),
                 ),
                 FIELDS_NOTA,
             )
@@ -127,7 +152,7 @@ object MapaSeparacaoService {
             SankhyaLoadRecordsClient.parseRows(
                 SankhyaLoadRecordsClient.loadRecords(
                     tenantSlug,
-                    LoadRecordsRequest(entityName = "OrdemCarga", fields = FIELDS_ORDEM, criteriaExpression = "ORDEMCARGA = $ordemCarga"),
+                    LoadRecordsRequest(entityName = "OrdemCarga", fields = FIELDS_ORDEM, criteriaExpression = "ORDEMCARGA = $ordemCarga$filtroEmpresa"),
                 ),
                 FIELDS_ORDEM,
             ).firstOrNull()
@@ -504,6 +529,10 @@ object MapaSeparacaoService {
         // com notas ainda na fila), então SITUACAO não serve de critério.
         val pendentes = withContext(Dispatchers.IO) { TarefasRepository.ordensCargaNaFila(tenantId, STATUS_CONFERIDA) }
         if (pendentes.isEmpty()) return@coroutineScope emptyList()
+        // Empresa(s) com pedido na fila em cada OC: o número repete entre empresas (Matriz × Filial, 21/12/2026) —
+        // só entra a TGFORD da empresa que tem pedido pendente; com uma só, os números do card são só dela.
+        val empresasNaFila = withContext(Dispatchers.IO) { TarefasRepository.empresasDasOcsNaFila(tenantId, STATUS_CONFERIDA) }
+        val empresaPorOc = empresasNaFila.mapNotNull { (oc, emps) -> emps.singleOrNull()?.let { oc to it } }.toMap()
         val criterio = "ORDEMCARGA IN (${pendentes.joinToString(",")})"
         val raw = SankhyaLoadRecordsClient.parseRows(
             SankhyaLoadRecordsClient.loadRecords(
@@ -516,7 +545,12 @@ object MapaSeparacaoService {
                 ),
             ),
             FIELDS_ORDEM_LISTA,
-        )
+        ).filter { r ->
+            val oc = r["ORDEMCARGA"]?.toLongOrNull()
+            val emp = r["CODEMP"]?.toIntOrNull()
+            val daFila = oc?.let { empresasNaFila[it] }
+            daFila == null || emp == null || emp in daFila
+        }
         if (raw.isEmpty()) return@coroutineScope emptyList()
         val ordensCarga = raw.mapNotNull { it["ORDEMCARGA"]?.toLongOrNull() }.distinct()
 
@@ -529,15 +563,22 @@ object MapaSeparacaoService {
         val placasPorCodVeiculo = placasDeferred.await()
         val nomesPorCodParc = nomesDeferred.await()
         val statusPorOc = withContext(Dispatchers.IO) {
-            TarefasRepository.statusPorOrdemCarga(tenantId, ordensCarga.toSet())
+            TarefasRepository.statusPorOrdemCarga(tenantId, ordensCarga.toSet(), empresaPorOc)
         }.groupBy({ it.first }, { it.second })
+        // Impressão de mapa é gravada por número: a de antes do início da OC é de outra empresa (OC antiga com o mesmo número).
+        val inicioPorOc = raw.mapNotNull { r -> r["ORDEMCARGA"]?.toLongOrNull()?.let { oc -> dataDe(r["DTINIC"])?.let { oc to it } } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.max() }
         val impressoesPorOc = withContext(Dispatchers.IO) {
             MapaImpressoesRepository.ultimaPorOrdemCarga(tenantId, ordensCarga.toSet())
+        }.filter { (oc, u) ->
+            val inicio = inicioPorOc[oc] ?: return@filter true
+            val dia = runCatching { java.time.Instant.parse(u.em).atZone(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate() }.getOrNull()
+            dia == null || !dia.isBefore(inicio)
         }
         val modalidadesPorOc = withContext(Dispatchers.IO) {
-            TarefasRepository.modalidadePorOrdemCarga(tenantId, ordensCarga.toSet())
+            TarefasRepository.modalidadePorOrdemCarga(tenantId, ordensCarga.toSet(), empresaPorOc)
         }
-        val pedidosPorOc = withContext(Dispatchers.IO) { TarefasRepository.pedidosPorOrdemCarga(tenantId, ordensCarga.toSet()) }
+        val pedidosPorOc = withContext(Dispatchers.IO) { TarefasRepository.pedidosPorOrdemCarga(tenantId, ordensCarga.toSet(), empresaPorOc) }
         val novosPorOc = withContext(Dispatchers.IO) { pedidosNovosPorOc(tenantId, pedidosPorOc, impressoesPorOc) }
         // Carregamento das notas já conferidas (sem resumo = conferida antes do carregamento existir → carregada).
         val conferidasNunotas = pedidosPorOc.values.flatten().filter { it.statusOperacional in STATUS_CONFERIDA }.map { it.nunota }

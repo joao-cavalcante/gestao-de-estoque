@@ -88,7 +88,8 @@ fun Route.mapaSeparacaoRoutes() {
             try {
                 // ?nunotas=1,2 → mapa da OC só com esses pedidos ("Imprimir só os pedidos novos").
                 val somente = call.request.queryParameters["nunotas"]?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet()?.takeIf { it.isNotEmpty() }
-                call.respond(MapaSeparacaoService.montar(slug, claims.tenantId, ordemCarga, somente))
+                val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
+                call.respond(MapaSeparacaoService.montar(slug, claims.tenantId, ordemCarga, somente, codemp))
             } catch (e: MapaSeparacaoService.MapaSeparacaoException) {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to (e.message ?: "Ordem de Carga não encontrada")))
             } catch (e: Exception) {
