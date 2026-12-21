@@ -41,10 +41,11 @@ object ImpressaoOcService {
      * [somente] = null: OC inteira (romaneio + DANFEs); senão só o DANFE dessas notas, sem romaneio.
      * Com nota pendente na SEFAZ só gera se [aceitarParcial]: aí sai o que está autorizado e o romaneio
      * marca as pendentes (o DANFE delas sai num job separado).
+     * [codemp]: empresa da OC (o número repete entre empresas); null = qualquer empresa (job antigo).
      */
-    suspend fun gerar(tenantSlug: String, oc: Long, somente: Set<Long>? = null, aceitarParcial: Boolean = false): PdfDaOc {
-        val (romaneio, todas) = romaneio(tenantSlug, oc)
-        val (boletos, semRegistro) = boletos(tenantSlug, oc)
+    suspend fun gerar(tenantSlug: String, oc: Long, somente: Set<Long>? = null, aceitarParcial: Boolean = false, codemp: Int? = null): PdfDaOc {
+        val (romaneio, todas) = romaneio(tenantSlug, oc, codemp)
+        val (boletos, semRegistro) = boletos(tenantSlug, oc, codemp)
         val notas = (if (somente == null) todas else todas.filter { it.nunota in somente })
             .map { if (it.nunota in semRegistro) it.copy(boletoPendente = true) else it }
         val prontas = notas.filter { it.pronta }
@@ -52,11 +53,11 @@ object ImpressaoOcService {
         val logo = logo(tenantSlug)
         val documentos = prontas.map { NfeXml.ler(xml(tenantSlug, it.nunota)).copy(extras = it.extras.copy(logo = logo)) to boletos[it.nunota].orEmpty() }
         val pendentes = notas.filter { !it.pronta }.map { it.nunota }.toSet()
-        val entrega = if (somente != null || !IMPRIMIR_ROMANEIO) null else romaneioEntrega(tenantSlug, oc)
+        val entrega = if (somente != null || !IMPRIMIR_ROMANEIO) null else romaneioEntrega(tenantSlug, oc, codemp)
         return PdfDaOc(ImpressaoPdf.gerarComBoletos(null, documentos, entrega), notas, prontas)
     }
 
-    suspend fun romaneio(tenantSlug: String, oc: Long): Pair<RomaneioOc, List<NotaDaOc>> {
+    suspend fun romaneio(tenantSlug: String, oc: Long, codemp: Int? = null): Pair<RomaneioOc, List<NotaDaOc>> {
         val linhas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
             """
@@ -80,7 +81,7 @@ object ImpressaoOcService {
               LEFT JOIN TSIUFS UFP ON UFP.CODUF = CID.UF
               LEFT JOIN TSIREG REG ON REG.CODREG = PAR.CODREG
               LEFT JOIN TGFTPV TPV ON TPV.CODTIPVENDA = CAB.CODTIPVENDA AND TPV.DHALTER = CAB.DHTIPVENDA
-             WHERE CAB.TIPMOV = 'V' AND CAB.ORDEMCARGA = $oc AND NVL(CAB.STATUSNFE, ' ') NOT IN ('C', 'D')
+             WHERE CAB.TIPMOV = 'V' AND CAB.ORDEMCARGA = $oc AND NVL(CAB.STATUSNFE, ' ') NOT IN ('C', 'D')${wms.backend.ordemcarga.EmpresaDaOc.filtroSql("CAB", codemp)}
              ORDER BY CAB.NUNOTA
             """.trimIndent(),
         )
@@ -139,12 +140,12 @@ object ImpressaoOcService {
      * (ROMANEIO_ENTREGA_NEGRI_PORTAL_OC_UNICA.jrxml), com a OC no lugar dos NUNOTAs selecionados na tela:
      * notas de venda da OC + pedidos da OC ainda sem nota; dados do cliente/vendedor/pagamento vêm do pedido.
      */
-    suspend fun romaneioEntrega(tenantSlug: String, oc: Long): RomaneioEntrega {
+    suspend fun romaneioEntrega(tenantSlug: String, oc: Long, codemp: Int? = null): RomaneioEntrega {
         val linhas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
             """
             WITH PARAMETROS AS (
-                SELECT DISTINCT C.ORDEMCARGA, C.CODEMP FROM TGFCAB C WHERE C.ORDEMCARGA = $oc AND C.TIPMOV IN ('V', 'P')
+                SELECT DISTINCT C.ORDEMCARGA, C.CODEMP FROM TGFCAB C WHERE C.ORDEMCARGA = $oc AND C.TIPMOV IN ('V', 'P')${wms.backend.ordemcarga.EmpresaDaOc.filtroSql("C", codemp)}
             ), BASE AS (
                 SELECT C.NUNOTA DOC_NUNOTA, C.NUMNOTA DOC_NUMNOTA, C.CODEMP, C.ORDEMCARGA, C.CODPARC, C.CODVEND, C.CODTIPVENDA, C.DHTIPVENDA,
                        C.VLRNOTA, C.PESOBRUTO, C.OBSERVACAO, C.TIPMOV, O.DTINIC, O.DTPREVSAIDA, O.CODVEICULO, O.CODPARCMOTORISTA,
@@ -241,7 +242,7 @@ object ImpressaoOcService {
      * Boletos em aberto das notas da OC (TGFFIN a receber, sem baixa; tipo de título boleto ou já com linha
      * digitável), por NUNOTA. Segundo item: notas com boleto ainda sem linha digitável (não registrado).
      */
-    suspend fun boletos(tenantSlug: String, oc: Long): Pair<Map<Long, List<Boleto>>, Set<Long>> {
+    suspend fun boletos(tenantSlug: String, oc: Long, codemp: Int? = null): Pair<Map<Long, List<Boleto>>, Set<Long>> {
         val linhas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
             """
@@ -267,7 +268,7 @@ object ImpressaoOcService {
               LEFT JOIN TSIBAI BAP ON BAP.CODBAI = PAR.CODBAI
               LEFT JOIN TSICID CIP ON CIP.CODCID = PAR.CODCID
               LEFT JOIN TSIUFS UFP ON UFP.CODUF = CIP.UF
-             WHERE CAB.TIPMOV = 'V' AND CAB.ORDEMCARGA = $oc AND FIN.RECDESP = 1 AND FIN.DHBAIXA IS NULL
+             WHERE CAB.TIPMOV = 'V' AND CAB.ORDEMCARGA = $oc AND FIN.RECDESP = 1 AND FIN.DHBAIXA IS NULL${wms.backend.ordemcarga.EmpresaDaOc.filtroSql("CAB", codemp)}
                AND (FIN.LINHADIGITAVEL IS NOT NULL OR UPPER(TIT.DESCRTIPTIT) LIKE '%BOLETO%')
              ORDER BY FIN.NUNOTA, FIN.DTVENC, FIN.DESDOBRAMENTO
             """.trimIndent(),

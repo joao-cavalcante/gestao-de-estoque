@@ -595,6 +595,10 @@ object TarefasRepository {
     fun buscarOrdemCargaLocal(tenantId: UUID, nunota: Long): Long? =
         normalizarOrdemCarga(campoDosDados(tenantId, nunota, "ORDEMCARGA"))
 
+    /** TGFCAB.CODEMP da nota (mirror local) — empresa da OC dela (o número da OC repete entre empresas). */
+    fun buscarCodempLocal(tenantId: UUID, nunota: Long): Int? =
+        campoDosDados(tenantId, nunota, "CODEMP")?.trim()?.let { it.toIntOrNull() ?: it.toDoubleOrNull()?.toInt() }
+
     data class PedidoSemOrdemCarga(
         val nunota: Long,
         val numNota: Long?,

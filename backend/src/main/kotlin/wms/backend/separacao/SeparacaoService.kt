@@ -1814,7 +1814,8 @@ object SeparacaoService {
 
         val numeroNota = nunota.toString().padStart(5, '0').takeLast(5)
         val ordemCarga = withContext(Dispatchers.IO) { TarefasRepository.buscarOrdemCargaLocal(tenantId, nunota) }
-        val transporte = ordemCarga?.let { wms.backend.mapaseparacao.TransporteOrdemCarga.buscar(tenantSlug, tenantId, it) }
+        val codempOc = ordemCarga?.let { withContext(Dispatchers.IO) { TarefasRepository.buscarCodempLocal(tenantId, nunota) } }
+        val transporte = ordemCarga?.let { wms.backend.mapaseparacao.TransporteOrdemCarga.buscar(tenantSlug, tenantId, it, codempOc) }
         return EtiquetaDadosDto(
             motorista = transporte?.motorista,
             placa = transporte?.placa,

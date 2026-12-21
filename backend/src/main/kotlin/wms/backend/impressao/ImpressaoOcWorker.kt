@@ -59,7 +59,7 @@ object ImpressaoOcWorker {
         val vencido = idade > LIMITE_ESPERA
         val somente = job.nunotas?.split(',')?.mapNotNull { it.trim().toLongOrNull() }?.toSet()
         try {
-            val r = ImpressaoOcService.gerar(slug, job.ordemCarga, somente, aceitarParcial = somente == null && idade > CARENCIA)
+            val r = ImpressaoOcService.gerar(slug, job.ordemCarga, somente, aceitarParcial = somente == null && idade > CARENCIA, codemp = job.codemp)
             when {
                 r.pdf != null -> {
                     val faltaram = r.pendentes

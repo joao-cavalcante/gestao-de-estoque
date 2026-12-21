@@ -96,9 +96,18 @@ fun Route.impressaoOcRoutes() {
             // OC ainda aberta: a impressão sai sozinha quando fechar — imprimir antes duplicava (e saía sem as notas
             // que ainda iam ser faturadas). 21/10/2026: OC 709/711 pedidas no meio do fechamento.
             val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug
+            // ?codemp=: empresa da OC (o número repete entre empresas); sem ela, a do job reimpresso ou do último job.
+            val codempInformada = call.request.queryParameters["codemp"]?.toIntOrNull()
+            val jobOrigem = call.request.queryParameters["job"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                ?.let { ImpressaoOcRepository.buscar(claims.tenantId, it) }
+                ?.takeIf { it.ordemCarga == oc }
+            val codemp = codempInformada ?: jobOrigem?.codemp ?: ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc))[oc]?.codemp
             val abertas = slug?.let {
                 runCatching {
-                    SankhyaDbExplorerClient.executarQuery(it, "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'")
+                    SankhyaDbExplorerClient.executarQuery(
+                        it,
+                        "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'" + (codemp?.let { c -> " AND CODEMP = $c" } ?: ""),
+                    )
                         .firstOrNull()?.get("QTD")?.trim()?.toIntOrNull()
                 }.getOrNull()
             } ?: 0
@@ -109,12 +118,7 @@ fun Route.impressaoOcRoutes() {
                 )
             }
             // ?job=<id>: reimprime o que aquele job imprime (ex.: só o DANFE da nota que saiu separada).
-            val jobOrigem = call.request.queryParameters["job"]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?.let { ImpressaoOcRepository.buscar(claims.tenantId, it) }
-                ?.takeIf { it.ordemCarga == oc }
             val nunotas = jobOrigem?.nunotas?.split(',')?.mapNotNull { it.trim().toLongOrNull() }
-            // Empresa (V92): a do job reimpresso; senão a do último job da OC.
-            val codemp = jobOrigem?.codemp ?: ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc))[oc]?.codemp
             ImpressaoOcRepository.enfileirar(claims.tenantId, oc, "reimpressao", nomeUsuario(claims), nunotas, codemp)
             call.respond(ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc)).getValue(oc))
         }

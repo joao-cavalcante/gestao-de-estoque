@@ -35,7 +35,7 @@ import java.util.UUID
  * "Fechar OC" = (1) fatura cada pedido da OC na sua TOP de destino, (2) confirma as notas (CACSP.confirmarNota,
  * dentro do SeparacaoService.faturar) e (3) fecha a OC no Sankhya — só se TODOS os pedidos saíram com nota.
  * Fechar no Sankhya = TGFORD.SITUACAO 'A' → 'F' (usuário, 08/10/2026), pela entidade OrdemCarga (saveRecord),
- * em cada empresa da OC (chave ORDEMCARGA + CODEMP).
+ * só na empresa da OC (chave ORDEMCARGA + CODEMP; o número repete entre empresas — ver [EmpresaDaOc]).
  *
  * TOP de destino por pedido, automática: parceiro com TGFPAR.CODTIPPARC = 10401002 é NFC-e (regra da Negri);
  * NFC-e vai pro destino da TOP do pedido cuja descrição tem "NFC", NF-e pro que tem "NF-E"/"NFE" (ex.: 1001 →
@@ -67,6 +67,8 @@ data class FechamentoPedidoDto(
 @Serializable
 data class FechamentoOcDto(
     val oc: Long,
+    /** Empresa da OC (TGFORD.CODEMP): o número da OC repete entre empresas (Matriz 1 × Filial 2, 21/12/2026). */
+    val codemp: Int? = null,
     val pedidos: List<FechamentoPedidoDto>,
     /** Todos conferidos e carregados, e todo pedido a faturar com TOP definida. */
     val podeFechar: Boolean,
@@ -85,12 +87,51 @@ data class ProgressoEmissaoDto(
     val atual: String? = null,
 )
 
-/** Em memória, por chave "oc:333" / "pedido:65528". */
+/** Em memória, por chave "oc:2:333" (empresa:OC) / "pedido:65528". */
 object ProgressoEmissao {
     private val estados = java.util.concurrent.ConcurrentHashMap<String, ProgressoEmissaoDto>()
     fun atualizar(chave: String, estado: ProgressoEmissaoDto) { estados[chave] = estado }
     fun limpar(chave: String) { estados.remove(chave) }
     fun obter(chave: String): ProgressoEmissaoDto = estados[chave] ?: ProgressoEmissaoDto()
+
+    fun chaveOc(codemp: Int, oc: Long) = "oc:$codemp:$oc"
+
+    /** Tela sem a empresa (versão antiga em cache): o fechamento em andamento dessa OC em qualquer empresa. */
+    fun obterOc(oc: Long, codemp: Int?): ProgressoEmissaoDto =
+        if (codemp != null) obter(chaveOc(codemp, oc))
+        else estados.entries.firstOrNull { it.key.startsWith("oc:") && it.key.endsWith(":$oc") }?.value ?: ProgressoEmissaoDto()
+}
+
+/** O número da OC existe em mais de uma empresa e a chamada não disse qual (409 na rota). */
+class OcAmbiguaException(message: String) : Exception(message)
+
+/**
+ * Empresa da OC quando a tela não informa (OC = TGFORD, chave CODEMP + ORDEMCARGA; o número repete entre
+ * empresas). [linhas] = (CODEMP, SITUACAO) das TGFORD com o número: uma só → ela; várias → a única aberta.
+ * Null = não dá pra escolher (nenhuma, ou mais de uma aberta / todas fechadas).
+ */
+object EmpresaDaOc {
+    fun escolher(linhas: List<Pair<Int, String>>): Int? {
+        val empresas = linhas.distinctBy { it.first }
+        if (empresas.size == 1) return empresas.single().first
+        return empresas.filter { it.second != "F" }.singleOrNull()?.first
+    }
+
+    /** Filtro SQL (TGFCAB [alias]) da empresa da OC: NVL(TGFEMP.CODEMPOC, CODEMP), como o Sankhya grava a TGFORD. */
+    fun filtroSql(alias: String, codemp: Int?): String =
+        if (codemp == null) ""
+        else " AND NVL((SELECT EOC.CODEMPOC FROM TGFEMP EOC WHERE EOC.CODEMP = $alias.CODEMP), $alias.CODEMP) = $codemp"
+
+    suspend fun resolver(tenantSlug: String, oc: Long, codemp: Int?): Int {
+        if (codemp != null) return codemp
+        val linhas = SankhyaDbExplorerClient.executarQuery(
+            tenantSlug, "SELECT CODEMP, NVL(SITUACAO, 'A') AS SITUACAO FROM TGFORD WHERE ORDEMCARGA = $oc",
+        ).mapNotNull { r -> r["CODEMP"]?.toBigDecimalOrNull()?.toInt()?.let { it to (r["SITUACAO"]?.trim() ?: "A") } }
+        return escolher(linhas) ?: throw OcAmbiguaException(
+            if (linhas.isEmpty()) "OC $oc não encontrada no Sankhya"
+            else "A OC $oc existe em mais de uma empresa (${linhas.joinToString { it.first.toString() }}): atualize a página e tente de novo",
+        )
+    }
 }
 
 /** Já tem emissão rodando pra esta OC/pedido (outro clique ou aparelho) — a tela acompanha o progresso. */
@@ -154,7 +195,8 @@ object FechamentoOcService {
         val vlrFreteFobSemTransp: java.math.BigDecimal? = null,
     )
 
-    private suspend fun pedidosDaOc(tenantSlug: String, oc: Long): List<PedidoOc> = pedidosVenda(tenantSlug, "C.ORDEMCARGA = $oc")
+    private suspend fun pedidosDaOc(tenantSlug: String, oc: Long, codemp: Int): List<PedidoOc> =
+        pedidosVenda(tenantSlug, "C.ORDEMCARGA = $oc" + EmpresaDaOc.filtroSql("C", codemp))
 
     /** Pedidos de venda (TIPMOV 'P') que atendem [filtro] (SQL sobre TGFCAB C), com conferência, notas e NF-e/NFC-e. */
     private suspend fun pedidosVenda(tenantSlug: String, filtro: String): List<PedidoOc> {
@@ -229,16 +271,18 @@ object FechamentoOcService {
      * da CCO (usuário, 08/10/2026: OC 333 fechou sem faturar porque a regra antiga dependia de FATAOCONCLUIR):
      * já com nota confirmada = pronto; senão fatura (ou só confirma) na TOP NF-e/NFC-e do parceiro.
      */
-    suspend fun previa(tenantSlug: String, tenantId: UUID, oc: Long): FechamentoOcDto {
-        val pedidos = pedidosDaOc(tenantSlug, oc)
-        if (pedidos.isEmpty()) return FechamentoOcDto(oc, emptyList(), podeFechar = false, mensagem = "nenhum pedido de venda na OC $oc no Sankhya")
+    suspend fun previa(tenantSlug: String, tenantId: UUID, oc: Long, codempInformada: Int? = null): FechamentoOcDto {
+        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada)
+        val pedidos = pedidosDaOc(tenantSlug, oc, codemp)
+        if (pedidos.isEmpty()) return FechamentoOcDto(oc, codemp, emptyList(), podeFechar = false, mensagem = "nenhum pedido de venda na OC $oc no Sankhya")
         val itens = avaliar(tenantSlug, tenantId, pedidos)
         // OC já fechada no Sankhya: a prévia vira só consulta ("Ver notas da OC") — a tela não oferece fechar de novo.
         val fechada = runCatching {
-            SankhyaDbExplorerClient.executarQuery(tenantSlug, "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'")
-                .firstOrNull()?.get("QTD")?.toBigDecimalOrNull()?.toInt() == 0
+            SankhyaDbExplorerClient.executarQuery(
+                tenantSlug, "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND CODEMP = $codemp AND NVL(SITUACAO, 'A') <> 'F'",
+            ).firstOrNull()?.get("QTD")?.toBigDecimalOrNull()?.toInt() == 0
         }.getOrDefault(false)
-        return FechamentoOcDto(oc, itens, podeFechar = !fechada && itens.none { it.situacao == "bloqueado" }, ocFechada = fechada)
+        return FechamentoOcDto(oc, codemp, itens, podeFechar = !fechada && itens.none { it.situacao == "bloqueado" }, ocFechada = fechada)
     }
 
     /** Situação de cada pedido pro faturamento: pronto (já tem nota confirmada) · faturar (TOP automática) · bloqueado. */
@@ -337,21 +381,21 @@ object FechamentoOcService {
      */
     suspend fun previaPedido(tenantSlug: String, tenantId: UUID, nunota: Long): FechamentoOcDto {
         val pedidos = pedidosVenda(tenantSlug, "C.NUNOTA = $nunota")
-        if (pedidos.isEmpty()) return FechamentoOcDto(0, emptyList(), podeFechar = false, mensagem = "pedido $nunota não encontrado no Sankhya")
+        if (pedidos.isEmpty()) return FechamentoOcDto(0, pedidos = emptyList(), podeFechar = false, mensagem = "pedido $nunota não encontrado no Sankhya")
         // Pedido COM OC não fatura avulso — a nota dele sai no "Fechar OC" (usuário, 09/10/2026: pedido 65752 abriu
         // o "Gerar nota" porque a tela perdeu a OC num F5). Trava aqui, independente da tela.
         pedidos.first().ordemCarga?.let { oc ->
             val p = pedidos.first()
             return FechamentoOcDto(
                 0,
-                listOf(FechamentoPedidoDto(nunota = p.nunota, numeroNota = p.numNota, cliente = p.cliente, nfce = p.nfce, situacao = "bloqueado",
+                pedidos = listOf(FechamentoPedidoDto(nunota = p.nunota, numeroNota = p.numNota, cliente = p.cliente, nfce = p.nfce, situacao = "bloqueado",
                     motivo = "pedido da OC $oc — a nota sai no \"Fechar OC\"")),
                 podeFechar = false,
                 mensagem = "Este pedido é da OC $oc: a nota é gerada no \"Fechar OC\", com os demais pedidos da carga.",
             )
         }
         val itens = avaliar(tenantSlug, tenantId, pedidos)
-        return FechamentoOcDto(0, itens, podeFechar = itens.none { it.situacao == "bloqueado" })
+        return FechamentoOcDto(0, pedidos = itens, podeFechar = itens.none { it.situacao == "bloqueado" })
     }
 
     suspend fun faturarPedidoAvulso(tenantSlug: String, tenantId: UUID, nunota: Long): FechamentoOcDto =
@@ -378,27 +422,32 @@ object FechamentoOcService {
      * todos ok, fecha a OC no Sankhya. TRAVA FINAL: antes de fechar, relê no Sankhya — todo pedido da OC precisa ter
      * nota confirmada; senão a OC NÃO fecha.
      */
-    suspend fun fechar(tenantSlug: String, tenantId: UUID, oc: Long, fechadoPor: String? = null): FechamentoOcDto =
-        comTrava("oc:$oc", "O fechamento da OC $oc") {
+    suspend fun fechar(tenantSlug: String, tenantId: UUID, oc: Long, fechadoPor: String? = null, codempInformada: Int? = null): FechamentoOcDto {
+        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada)
+        val chave = ProgressoEmissao.chaveOc(codemp, oc)
+        return comTrava(chave, "O fechamento da OC $oc") {
             try {
-                fecharComProgresso(tenantSlug, tenantId, oc, fechadoPor)
+                fecharComProgresso(tenantSlug, tenantId, oc, codemp, chave, fechadoPor)
             } finally {
-                ProgressoEmissao.limpar("oc:$oc")
+                ProgressoEmissao.limpar(chave)
             }
         }
+    }
 
-    private suspend fun fecharComProgresso(tenantSlug: String, tenantId: UUID, oc: Long, fechadoPor: String?): FechamentoOcDto {
-        val previa = previa(tenantSlug, tenantId, oc)
+    private suspend fun fecharComProgresso(
+        tenantSlug: String, tenantId: UUID, oc: Long, codemp: Int, chave: String, fechadoPor: String?,
+    ): FechamentoOcDto {
+        val previa = previa(tenantSlug, tenantId, oc, codemp)
         if (!previa.podeFechar) return previa.copy(mensagem = "há pedidos bloqueados — resolva antes de fechar a OC")
 
-        val resultado = faturarItens(tenantSlug, tenantId, previa.pedidos, "fechamento OC $oc", "oc:$oc")
+        val resultado = faturarItens(tenantSlug, tenantId, previa.pedidos, "fechamento OC $oc (empresa $codemp)", chave)
         val falhas = resultado.count { it.ok == false }
         if (falhas > 0) {
             return previa.copy(pedidos = resultado, mensagem = "$falhas pedido(s) sem nota — a OC não foi fechada. Corrija e tente de novo.")
         }
 
         // Trava final: a OC só fecha se TODO pedido dela tiver nota confirmada no Sankhya.
-        val semNota = pedidosDaOc(tenantSlug, oc)
+        val semNota = pedidosDaOc(tenantSlug, oc, codemp)
             .filter { it.itens > 0 || it.notas.isNotEmpty() } // zerado por corte total não tem nota a exigir
             .filter { it.notas.isEmpty() || it.notasSemConfirmar.isNotEmpty() }
         if (semNota.isNotEmpty()) {
@@ -411,14 +460,12 @@ object FechamentoOcService {
 
         // (3) Fecha a OC no Sankhya (TGFORD.SITUACAO = 'F').
         val faturados = resultado.count { it.situacao == "faturar" }
-        ProgressoEmissao.atualizar("oc:$oc", ProgressoEmissaoDto("fechando", faturados, faturados, null))
-        return runCatching { fecharNoSankhya(tenantSlug, tenantId, oc) }.fold(
-            onSuccess = { empresas ->
+        ProgressoEmissao.atualizar(chave, ProgressoEmissaoDto("fechando", faturados, faturados, null))
+        return runCatching { fecharNoSankhya(tenantSlug, tenantId, oc, codemp) }.fold(
+            onSuccess = {
                 // Impressão automática (romaneio + DANFEs): o worker espera a SEFAZ e o agente local imprime.
                 // O job de "fechamento" também é o registro da saída da OC (tela Cargas: hora e quem fechou).
-                runCatching { ImpressaoOcRepository.enfileirar(
-                    tenantId, oc, "fechamento", fechadoPor, codemp = wms.backend.impressao.ImpressaoOcRegras.codempDaOc(empresas),
-                ) }
+                runCatching { ImpressaoOcRepository.enfileirar(tenantId, oc, "fechamento", fechadoPor, codemp = codemp) }
                     .onFailure { e -> println("AVISO: fechamento OC $oc — não enfileirou a impressão: ${e.message}") }
                 previa.copy(pedidos = resultado, ocFechada = true, mensagem = "Notas faturadas e confirmadas e OC $oc fechada no Sankhya.")
             },
@@ -429,13 +476,16 @@ object FechamentoOcService {
         )
     }
 
-    /** TGFORD.SITUACAO = 'F' em toda empresa da OC ainda aberta; confere lendo de volta. Devolve as empresas fechadas. */
-    private suspend fun fecharNoSankhya(tenantSlug: String, tenantId: UUID, oc: Long): List<Int> {
-        val empresas = SankhyaDbExplorerClient.executarQuery(
+    /**
+     * TGFORD.SITUACAO = 'F' só na OC da empresa [codemp] (antes fechava o número em toda empresa — a OC 70 da
+     * Filial fecharia uma OC 70 aberta da Matriz, 21/12/2026); confere lendo de volta.
+     */
+    private suspend fun fecharNoSankhya(tenantSlug: String, tenantId: UUID, oc: Long, codemp: Int) {
+        val abertas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
-            "SELECT CODEMP FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'",
-        ).mapNotNull { it["CODEMP"]?.toBigDecimalOrNull()?.toInt() }
-        for (codemp in empresas) {
+            "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND CODEMP = $codemp AND NVL(SITUACAO, 'A') <> 'F'",
+        ).firstOrNull()?.get("QTD")?.toBigDecimalOrNull()?.toInt() ?: 0
+        if (abertas > 0) {
             SankhyaSpClient.chamarRaw(
                 tenantSlug, "CRUDServiceProvider.saveRecord", "mge",
                 buildJsonObject {
@@ -457,13 +507,12 @@ object FechamentoOcService {
         }
         val aindaAbertas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
-            "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND NVL(SITUACAO, 'A') <> 'F'",
+            "SELECT COUNT(*) AS QTD FROM TGFORD WHERE ORDEMCARGA = $oc AND CODEMP = $codemp AND NVL(SITUACAO, 'A') <> 'F'",
         ).firstOrNull()?.get("QTD")?.toBigDecimalOrNull()?.toInt() ?: 0
         if (aindaAbertas > 0) throw IllegalStateException("a OC continua aberta no Sankhya")
         // Antes invalidava o cache: até o próximo sync a fila ficava sem a situação e mostrava "Fechar OC" de novo.
-        TransporteOrdemCarga.marcarSituacao(tenantId, oc, "F")
-        println("INFO: OC $oc fechada no Sankhya (TGFORD.SITUACAO = 'F', empresas $empresas)")
-        return empresas
+        TransporteOrdemCarga.marcarSituacao(tenantId, oc, codemp, "F")
+        println("INFO: OC $oc fechada no Sankhya (TGFORD.SITUACAO = 'F', empresa $codemp)")
     }
 }
 
@@ -517,8 +566,11 @@ fun Route.fechamentoOcRoutes() {
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "OC inválida"))
             val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
+            val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
             try {
-                call.respond(FechamentoOcService.previa(slug, claims.tenantId, oc))
+                call.respond(FechamentoOcService.previa(slug, claims.tenantId, oc, codemp))
+            } catch (e: OcAmbiguaException) {
+                call.respond(HttpStatusCode.Conflict, mapOf("erro" to (e.message ?: "OC em mais de uma empresa")))
             } catch (e: Exception) {
                 call.respond(HttpStatusCode.BadGateway, mapOf("erro" to (e.message ?: "falha ao consultar o Sankhya")))
             }
@@ -529,7 +581,7 @@ fun Route.fechamentoOcRoutes() {
             call.exigirAuth() ?: return@get
             val oc = call.parameters["oc"]?.toLongOrNull()
                 ?: return@get call.respond(HttpStatusCode.BadRequest, mapOf("erro" to "OC inválida"))
-            call.respond(ProgressoEmissao.obter("oc:$oc"))
+            call.respond(ProgressoEmissao.obterOc(oc, call.request.queryParameters["codemp"]?.toIntOrNull()))
         }
 
         /** Fecha a OC: fatura + confirma os pedidos e, com todos ok, fecha no Sankhya. */
@@ -541,9 +593,12 @@ fun Route.fechamentoOcRoutes() {
                 ?: return@post call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
             try {
                 val quem = runCatching { UsuariosRepository.buscarPorId(claims.tenantId, claims.userId)?.nome }.getOrNull()
-                call.respond(FechamentoOcService.fechar(slug, claims.tenantId, oc, quem))
+                val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
+                call.respond(FechamentoOcService.fechar(slug, claims.tenantId, oc, quem, codemp))
             } catch (e: EmissaoEmAndamentoException) {
                 call.respond(HttpStatusCode.Conflict, EmissaoEmAndamentoDto(erro = e.message ?: "fechamento em andamento"))
+            } catch (e: OcAmbiguaException) {
+                call.respond(HttpStatusCode.Conflict, mapOf("erro" to (e.message ?: "OC em mais de uma empresa")))
             } catch (e: Exception) {
                 println("AVISO: fechamento da OC $oc falhou: ${e.message}")
                 call.respond(HttpStatusCode.BadGateway, mapOf("erro" to (e.message ?: "falha ao fechar a OC")))
