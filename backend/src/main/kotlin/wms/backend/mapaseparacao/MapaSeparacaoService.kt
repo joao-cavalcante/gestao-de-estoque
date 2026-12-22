@@ -53,14 +53,17 @@ object MapaSeparacaoService {
      * a informada; senão a única empresa com pedido ainda na fila da Torre com essa OC; senão a regra do
      * fechamento ([wms.backend.ordemcarga.EmpresaDaOc]: única aberta); senão a OC mais recente (DTINIC).
      */
-    suspend fun empresaDoMapa(tenantSlug: String, tenantId: UUID, oc: Long, informada: Int?): Int? {
-        if (informada != null) return informada
+    suspend fun empresaDoMapa(tenantSlug: String, tenantId: UUID, oc: Long, informada: Int?, permitidas: Set<Int>? = null): Int? {
+        fun pode(c: Int) = permitidas == null || c in permitidas
+        if (informada != null) return informada.takeIf { pode(it) } ?: throw MapaSeparacaoException("Ordem de Carga $oc não encontrada")
         withContext(Dispatchers.IO) { TarefasRepository.empresasDasOcsNaFila(tenantId, STATUS_CONFERIDA) }[oc]
-            ?.singleOrNull()?.let { return it }
+            ?.filter { pode(it) }?.singleOrNull()?.let { return it }
         val linhas = wms.backend.erp.SankhyaDbExplorerClient.executarQuery(
             tenantSlug,
             "SELECT CODEMP, NVL(SITUACAO, 'A') AS SITUACAO, TO_CHAR(DTINIC, 'YYYYMMDDHH24MISS') AS DTINIC FROM TGFORD WHERE ORDEMCARGA = $oc",
         ).mapNotNull { r -> r["CODEMP"]?.toBigDecimalOrNull()?.toInt()?.let { Triple(it, r["SITUACAO"]?.trim() ?: "A", r["DTINIC"]?.trim().orEmpty()) } }
+            .filter { pode(it.first) }
+        if (linhas.isEmpty() && permitidas != null) throw MapaSeparacaoException("Ordem de Carga $oc não encontrada")
         wms.backend.ordemcarga.EmpresaDaOc.escolher(linhas.map { it.first to it.second })?.let { return it }
         return linhas.maxByOrNull { it.third }?.first
     }
@@ -136,8 +139,11 @@ object MapaSeparacaoService {
      * veículo/motorista/itens só dependem delas, não umas das outras.
      */
     /** [somentePedidos] = mapa da OC só com esses Nº Únicos ("Imprimir só os pedidos novos"); null = OC inteira. */
-    suspend fun montar(tenantSlug: String, tenantId: UUID, ordemCarga: Long, somentePedidos: Set<Long>? = null, codempInformada: Int? = null): MapaSeparacaoDto = coroutineScope {
-        val codemp = empresaDoMapa(tenantSlug, tenantId, ordemCarga, codempInformada)
+    suspend fun montar(
+        tenantSlug: String, tenantId: UUID, ordemCarga: Long, somentePedidos: Set<Long>? = null, codempInformada: Int? = null,
+        permitidas: Set<Int>? = null,
+    ): MapaSeparacaoDto = coroutineScope {
+        val codemp = empresaDoMapa(tenantSlug, tenantId, ordemCarga, codempInformada, permitidas)
         val filtroEmpresa = codemp?.let { " AND CODEMP = $it" } ?: ""
         val notasRawDeferred = async {
             SankhyaLoadRecordsClient.parseRows(
@@ -593,6 +599,7 @@ object MapaSeparacaoService {
             val statusDaOc = statusPorOc[ordemCarga].orEmpty()
             OrdemCargaResumoDto(
                 ordemCarga = ordemCarga,
+                codemp = r["CODEMP"]?.toIntOrNull(),
                 dataPrevSaida = r["DTPREVSAIDA"]?.trim()?.takeIf { it.isNotEmpty() } ?: "—",
                 ultimaAlteracao = formatarDataHora(r["DTALTER"]) ?: "—",
                 placa = codVeiculo?.let { placasPorCodVeiculo[it] },

@@ -102,6 +102,9 @@ fun Route.impressaoOcRoutes() {
                 ?.let { ImpressaoOcRepository.buscar(claims.tenantId, it) }
                 ?.takeIf { it.ordemCarga == oc }
             val codemp = codempInformada ?: jobOrigem?.codemp ?: ImpressaoOcRepository.ultimosPorOc(claims.tenantId, listOf(oc))[oc]?.codemp
+            if (codemp != null && !wms.backend.permissoes.EmpresasAcesso.permite(claims, codemp)) {
+                return@post call.respond(HttpStatusCode.NotFound, mapOf("erro" to "OC $oc não encontrada"))
+            }
             val abertas = slug?.let {
                 runCatching {
                     SankhyaDbExplorerClient.executarQuery(

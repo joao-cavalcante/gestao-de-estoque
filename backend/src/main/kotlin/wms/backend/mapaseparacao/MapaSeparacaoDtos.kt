@@ -101,6 +101,8 @@ data class ParceiroSeparacaoDto(
 @Serializable
 data class OrdemCargaResumoDto(
     val ordemCarga: Long,
+    /** TGFORD.CODEMP — o número da OC repete entre empresas; acesso por empresa filtra por aqui. */
+    val codemp: Int? = null,
     /** TGFORD.DTPREVSAIDA (dd/MM/yyyy), já formatada — ou "—" se ausente. */
     val dataPrevSaida: String,
     /** TGFORD.DTALTER — última alteração da OC ("dd/MM/yyyy HH:mm:ss"), ou "—". */

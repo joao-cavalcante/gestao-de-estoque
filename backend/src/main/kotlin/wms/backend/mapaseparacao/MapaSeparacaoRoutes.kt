@@ -21,8 +21,13 @@ fun Route.mapaSeparacaoRoutes() {
             val slug = TenantRepository.buscarPorId(claims.tenantId)?.slug
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
             try {
-                val ocs = wms.backend.permissoes.EmpresasAcesso.ocsPermitidas(claims)
-                call.respond(MapaSeparacaoService.listarAbertas(slug, claims.tenantId).filter { ocs == null || it.ordemCarga in ocs })
+                // Pela empresa da OC (TGFORD.CODEMP): o número repete entre empresas — usuário da empresa 1 via a OC 68
+                // da Filial porque a Matriz já teve uma OC 68 (22/12/2026).
+                val permitidas = wms.backend.permissoes.EmpresasAcesso.permitidas(claims)
+                val ocs = if (permitidas == null) null else wms.backend.permissoes.EmpresasAcesso.ocsPermitidas(claims)
+                call.respond(MapaSeparacaoService.listarAbertas(slug, claims.tenantId).filter {
+                    if (it.codemp != null) wms.backend.permissoes.EmpresasAcesso.permite(permitidas, it.codemp) else ocs == null || it.ordemCarga in ocs
+                })
             } catch (e: Exception) {
                 call.respond(HttpStatusCode.BadGateway, mapOf("erro" to (e.message ?: "falha ao consultar o Sankhya")))
             }
@@ -89,7 +94,7 @@ fun Route.mapaSeparacaoRoutes() {
                 // ?nunotas=1,2 → mapa da OC só com esses pedidos ("Imprimir só os pedidos novos").
                 val somente = call.request.queryParameters["nunotas"]?.split(",")?.mapNotNull { it.trim().toLongOrNull() }?.toSet()?.takeIf { it.isNotEmpty() }
                 val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
-                call.respond(MapaSeparacaoService.montar(slug, claims.tenantId, ordemCarga, somente, codemp))
+                call.respond(MapaSeparacaoService.montar(slug, claims.tenantId, ordemCarga, somente, codemp, wms.backend.permissoes.EmpresasAcesso.permitidas(claims)))
             } catch (e: MapaSeparacaoService.MapaSeparacaoException) {
                 call.respond(HttpStatusCode.NotFound, mapOf("erro" to (e.message ?: "Ordem de Carga não encontrada")))
             } catch (e: Exception) {

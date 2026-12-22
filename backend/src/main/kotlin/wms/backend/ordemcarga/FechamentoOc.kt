@@ -105,6 +105,9 @@ object ProgressoEmissao {
 /** O número da OC existe em mais de uma empresa e a chamada não disse qual (409 na rota). */
 class OcAmbiguaException(message: String) : Exception(message)
 
+/** OC de empresa que o usuário não vê (acesso por empresa, V80) — 404 na rota. */
+class OcSemAcessoException(message: String) : Exception(message)
+
 /**
  * Empresa da OC quando a tela não informa (OC = TGFORD, chave CODEMP + ORDEMCARGA; o número repete entre
  * empresas). [linhas] = (CODEMP, SITUACAO) das TGFORD com o número: uma só → ela; várias → a única aberta.
@@ -122,11 +125,17 @@ object EmpresaDaOc {
         if (codemp == null) ""
         else " AND NVL((SELECT EOC.CODEMPOC FROM TGFEMP EOC WHERE EOC.CODEMP = $alias.CODEMP), $alias.CODEMP) = $codemp"
 
-    suspend fun resolver(tenantSlug: String, oc: Long, codemp: Int?): Int {
-        if (codemp != null) return codemp
+    /** [permitidas] = empresas do usuário (null = todas): OC de outra empresa é tratada como inexistente. */
+    suspend fun resolver(tenantSlug: String, oc: Long, codemp: Int?, permitidas: Set<Int>? = null): Int {
+        if (codemp != null) {
+            if (permitidas != null && codemp !in permitidas) throw OcSemAcessoException("OC $oc não encontrada")
+            return codemp
+        }
         val linhas = SankhyaDbExplorerClient.executarQuery(
             tenantSlug, "SELECT CODEMP, NVL(SITUACAO, 'A') AS SITUACAO FROM TGFORD WHERE ORDEMCARGA = $oc",
         ).mapNotNull { r -> r["CODEMP"]?.toBigDecimalOrNull()?.toInt()?.let { it to (r["SITUACAO"]?.trim() ?: "A") } }
+            .filter { permitidas == null || it.first in permitidas }
+        if (linhas.isEmpty() && permitidas != null) throw OcSemAcessoException("OC $oc não encontrada")
         return escolher(linhas) ?: throw OcAmbiguaException(
             if (linhas.isEmpty()) "OC $oc não encontrada no Sankhya"
             else "A OC $oc existe em mais de uma empresa (${linhas.joinToString { it.first.toString() }}): atualize a página e tente de novo",
@@ -271,8 +280,8 @@ object FechamentoOcService {
      * da CCO (usuário, 08/10/2026: OC 333 fechou sem faturar porque a regra antiga dependia de FATAOCONCLUIR):
      * já com nota confirmada = pronto; senão fatura (ou só confirma) na TOP NF-e/NFC-e do parceiro.
      */
-    suspend fun previa(tenantSlug: String, tenantId: UUID, oc: Long, codempInformada: Int? = null): FechamentoOcDto {
-        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada)
+    suspend fun previa(tenantSlug: String, tenantId: UUID, oc: Long, codempInformada: Int? = null, permitidas: Set<Int>? = null): FechamentoOcDto {
+        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada, permitidas)
         val pedidos = pedidosDaOc(tenantSlug, oc, codemp)
         if (pedidos.isEmpty()) return FechamentoOcDto(oc, codemp, emptyList(), podeFechar = false, mensagem = "nenhum pedido de venda na OC $oc no Sankhya")
         val itens = avaliar(tenantSlug, tenantId, pedidos)
@@ -422,8 +431,10 @@ object FechamentoOcService {
      * todos ok, fecha a OC no Sankhya. TRAVA FINAL: antes de fechar, relê no Sankhya — todo pedido da OC precisa ter
      * nota confirmada; senão a OC NÃO fecha.
      */
-    suspend fun fechar(tenantSlug: String, tenantId: UUID, oc: Long, fechadoPor: String? = null, codempInformada: Int? = null): FechamentoOcDto {
-        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada)
+    suspend fun fechar(
+        tenantSlug: String, tenantId: UUID, oc: Long, fechadoPor: String? = null, codempInformada: Int? = null, permitidas: Set<Int>? = null,
+    ): FechamentoOcDto {
+        val codemp = EmpresaDaOc.resolver(tenantSlug, oc, codempInformada, permitidas)
         val chave = ProgressoEmissao.chaveOc(codemp, oc)
         return comTrava(chave, "O fechamento da OC $oc") {
             try {
@@ -568,7 +579,9 @@ fun Route.fechamentoOcRoutes() {
                 ?: return@get call.respond(HttpStatusCode.NotFound, mapOf("erro" to "tenant não encontrado"))
             val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
             try {
-                call.respond(FechamentoOcService.previa(slug, claims.tenantId, oc, codemp))
+                call.respond(FechamentoOcService.previa(slug, claims.tenantId, oc, codemp, wms.backend.permissoes.EmpresasAcesso.permitidas(claims)))
+            } catch (e: OcSemAcessoException) {
+                call.respond(HttpStatusCode.NotFound, mapOf("erro" to (e.message ?: "OC não encontrada")))
             } catch (e: OcAmbiguaException) {
                 call.respond(HttpStatusCode.Conflict, mapOf("erro" to (e.message ?: "OC em mais de uma empresa")))
             } catch (e: Exception) {
@@ -594,9 +607,11 @@ fun Route.fechamentoOcRoutes() {
             try {
                 val quem = runCatching { UsuariosRepository.buscarPorId(claims.tenantId, claims.userId)?.nome }.getOrNull()
                 val codemp = call.request.queryParameters["codemp"]?.toIntOrNull()
-                call.respond(FechamentoOcService.fechar(slug, claims.tenantId, oc, quem, codemp))
+                call.respond(FechamentoOcService.fechar(slug, claims.tenantId, oc, quem, codemp, wms.backend.permissoes.EmpresasAcesso.permitidas(claims)))
             } catch (e: EmissaoEmAndamentoException) {
                 call.respond(HttpStatusCode.Conflict, EmissaoEmAndamentoDto(erro = e.message ?: "fechamento em andamento"))
+            } catch (e: OcSemAcessoException) {
+                call.respond(HttpStatusCode.NotFound, mapOf("erro" to (e.message ?: "OC não encontrada")))
             } catch (e: OcAmbiguaException) {
                 call.respond(HttpStatusCode.Conflict, mapOf("erro" to (e.message ?: "OC em mais de uma empresa")))
             } catch (e: Exception) {
